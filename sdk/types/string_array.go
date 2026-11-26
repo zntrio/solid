@@ -19,7 +19,6 @@ package types
 
 import (
 	"slices"
-	"strings"
 )
 
 // StringArray describes string array type
@@ -61,11 +60,13 @@ func (s *StringArray) AddIfNotContains(item string) {
 	*s = append(*s, item)
 }
 
-// Remove item from collection
+// Remove deletes the first exact occurrence of item. Protocol tokens
+// are case-sensitive (RFC 6749 section 3.3): like Contains and
+// AddIfNotContains, Remove never matches a case-different entry.
 func (s *StringArray) Remove(item string) {
 	idx := -1
 	for i, v := range *s {
-		if strings.EqualFold(item, v) {
+		if item == v {
 			idx = i
 			break
 		}

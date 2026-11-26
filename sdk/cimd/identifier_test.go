@@ -54,3 +54,14 @@ func TestIsClientIdentifierURL(t *testing.T) {
 		})
 	}
 }
+
+func TestIsClientIdentifierURLRejectsEmptyHost(t *testing.T) {
+	// Found with ephyra property-based testing (ephyra-harness/).
+	// RFC 3986 section 3.2: an authority requires a host; the draft
+	// (section 3) requires the identifier to be an https URL, and the
+	// https:///path form carries no host (compare resourcemetadata
+	// WellKnownURL, which rejects u.Host == "" for the same reason).
+	if IsClientIdentifierURL("https:///issuer.example/client") {
+		t.Error("identifier with empty host must be rejected")
+	}
+}

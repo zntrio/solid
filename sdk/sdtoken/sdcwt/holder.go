@@ -61,11 +61,17 @@ func (h *holder) Present(ctx context.Context, issued []byte, selected [][]byte) 
 	}
 
 	// The selection must be a duplicate-free subset of the issued
-	// disclosures.
+	// disclosures. A token whose sd_claims header is absent or null
+	// (CBOR null decodes to a nil interface value) carries no
+	// disclosures: only an empty selection can be presented from it.
 	issuedRaw := msg.Headers.Unprotected[HeaderLabelSdClaims]
 	issuedList, ok := issuedRaw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%w: sd-cwt carries no sd_claims header", ErrInvalidSDCWT)
+		if issuedRaw == nil && len(selected) == 0 {
+			issuedList = nil
+		} else {
+			return nil, fmt.Errorf("%w: sd-cwt carries no sd_claims header", ErrInvalidSDCWT)
+		}
 	}
 	issuedSet := make(map[string]struct{}, len(issuedList))
 	for _, d := range issuedList {

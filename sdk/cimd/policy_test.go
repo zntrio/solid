@@ -339,3 +339,26 @@ func TestPolicyRejectsOversizedScopeTokenList(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exceeds the maximum")
 }
+
+func TestPolicyAddAbsentScopeEmitsSpaceForm(t *testing.T) {
+	// Found with ephyra property-based testing (ephyra-harness/).
+	// Spec 6.1.3.1.8: the scope parameter is processed as a space-separated
+	// string. When `add` initializes an absent scope, opAdd marshals the
+	// operator array verbatim, so the applied document carries a JSON
+	// array where Document.Scope expects a string — the policy layer emits
+	// a document the document layer itself rejects.
+	p := mustPolicy(t, `{"scope": {"add": ["read", "admin"]}}`)
+	out := mustApply(t, p, `{}`)
+	assert.Contains(t, out, `"scope":"read admin"`)
+}
+
+func TestPolicyAddAbsentDedups(t *testing.T) {
+	// Found with ephyra property-based testing (ephyra-harness/).
+	// Spec 6.1.3.1.2: the add operator MUST NOT add values already
+	// present. On an absent parameter opAdd marshals addVals verbatim,
+	// keeping duplicates the present-value path removes, so applying the
+	// same policy twice is not a fixpoint.
+	p := mustPolicy(t, `{"contacts": {"add": ["a", "a", "b"]}}`)
+	out := mustApply(t, p, `{}`)
+	assert.Contains(t, out, `"contacts":["a","b"]`)
+}

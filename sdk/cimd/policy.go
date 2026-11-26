@@ -385,7 +385,23 @@ func opAdd(key string, current, add json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("operator value: %w", err)
 	}
 	if current == nil {
-		return json.Marshal(addVals)
+		// Absent parameter: initialize. Dedup here too — the add
+		// operator MUST NOT keep duplicates (spec 6.1.3.1.2), or the
+		// same policy applied twice is not a fixpoint. The scope
+		// parameter is initialized in its space-separated string form
+		// (spec 6.1.3.1.8), the same shape the value operator emits.
+		seen := make(map[string]struct{}, len(addVals))
+		merged := make([]string, 0, len(addVals))
+		for _, v := range addVals {
+			if _, ok := seen[v]; !ok {
+				seen[v] = struct{}{}
+				merged = append(merged, v)
+			}
+		}
+		if key == scopeParameter {
+			return json.Marshal(strings.Join(merged, " "))
+		}
+		return json.Marshal(merged)
 	}
 
 	if key == scopeParameter && isStringCurrent(current) {

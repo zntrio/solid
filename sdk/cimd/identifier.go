@@ -50,6 +50,11 @@ func IsClientIdentifierURL(id string) bool {
 	if u.User != nil {
 		return false
 	}
+	// RFC 3986 section 3.2: an authority requires a host; the https:///path
+	// form (url.Parse accepts it) is not a valid Client Identifier URL.
+	if u.Host == "" {
+		return false
+	}
 	if u.Fragment != "" || u.RawFragment != "" {
 		return false
 	}

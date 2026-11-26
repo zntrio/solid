@@ -103,3 +103,17 @@ func TestWellKnownURL(t *testing.T) {
 		assert.Contains(t, err.Error(), "https scheme")
 	})
 }
+
+func TestWellKnownURLRejectsEmptyHost(t *testing.T) {
+	// Found with ephyra property-based testing (ephyra-harness/).
+	// RFC 3986 section 3.2: a hierarchical URI carrying an authority
+	// requires a non-empty host; RFC 9728 section 1.2 requires the resource
+	// identifier to be a valid https URL. An empty-host identifier
+	// (https:///x) previously produced https:///.well-known/… instead of
+	// being rejected (compare cimd.validRedirectURI, which rejects
+	// u.Host == "").
+	_, err := WellKnownURL("https:///resource1", "")
+	if err == nil {
+		t.Fatal("identifier with empty host must be rejected")
+	}
+}

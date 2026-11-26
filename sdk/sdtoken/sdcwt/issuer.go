@@ -118,7 +118,14 @@ func (i *issuer) Issue(ctx context.Context, claims map[any]any, opts ...IssueOpt
 	}
 
 	// Step 5: headers — protected alg/kid/typ(293)/sd_alg(-16),
-	// unprotected sd_claims (bstr disclosures).
+	// unprotected sd_claims (bstr disclosures). A zero-disclosure
+	// issuance (no selectively disclosable claims) carries an EMPTY
+	// sd_claims array: a nil slice would marshal as CBOR null, which
+	// the holder's Present rejects ("carries no sd_claims header") —
+	// an issuer must never mint a token its own holder cannot present.
+	if disclosures == nil {
+		disclosures = [][]byte{}
+	}
 	headers := cose.Headers{
 		Protected: cose.ProtectedHeader{
 			cose.HeaderLabelAlgorithm: i.alg,

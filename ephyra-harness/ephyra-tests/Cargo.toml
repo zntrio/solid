@@ -1,0 +1,16 @@
+[package]
+name = "ephyra-tests"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+ephyra = { version = "0.0.1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+[profile.test]
+debug-assertions = true
+overflow-checks = true
+
+[profile.release]
+debug-assertions = true
+overflow-checks = true

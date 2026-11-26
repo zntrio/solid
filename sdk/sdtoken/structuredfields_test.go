@@ -75,9 +75,12 @@ func TestParseDisclosuresField(t *testing.T) {
 			wantErr: ErrStructuredField,
 		},
 		{
-			name:    "empty inner string",
-			values:  []string{`""`},
-			wantErr: ErrStructuredField,
+			// Zero sf-quoted content is valid per RFC 9651 section
+			// 4.2.2, and it is what the formatter emits for the empty
+			// string; it must parse.
+			name:   "empty inner string",
+			values: []string{`""`},
+			want:   []string{""},
 		},
 		{
 			name:    "empty member",
@@ -192,5 +195,41 @@ func TestParseDisclosuresFieldSpaceInString(t *testing.T) {
 		if len(got) != 1 || got[0] != tt.want {
 			t.Fatalf("%s: got %v", tt.in, got)
 		}
+	}
+}
+
+func TestFormatDisclosuresFieldEmptyStringRoundTrip(t *testing.T) {
+	// Found with ephyra property-based testing (ephyra-harness/).
+	// RFC 9651 section 4.2.2: sf-string = DQUOTE *sf-quoted DQUOTE — zero
+	// sf-quoted content is a valid sf-string, and FormatDisclosuresField
+	// emits "" for an empty disclosure. The parser must accept its own
+	// formatter's output.
+	formatted := FormatDisclosuresField([]string{""})
+	if formatted != `""` {
+		t.Fatalf("format = %q", formatted)
+	}
+	parsed, err := ParseDisclosuresField([]string{formatted})
+	if err != nil {
+		t.Fatalf("parse of own format output %q: %v", formatted, err)
+	}
+	if len(parsed) != 1 || parsed[0] != "" {
+		t.Fatalf("round trip got %v, want []string{\"\"}", parsed)
+	}
+}
+
+func TestFormatKeyBindingFieldEmptyStringRoundTrip(t *testing.T) {
+	// Same defect as the disclosures field: FormatKeyBindingField("")
+	// emits `""`, which ParseKeyBindingField rejects as an empty
+	// sf-string, although RFC 9651 section 4.2.2 permits it.
+	formatted := FormatKeyBindingField("")
+	if formatted != `""` {
+		t.Fatalf("format = %q", formatted)
+	}
+	parsed, err := ParseKeyBindingField(formatted)
+	if err != nil {
+		t.Fatalf("parse of own format output %q: %v", formatted, err)
+	}
+	if parsed != "" {
+		t.Fatalf("round trip got %q", parsed)
 	}
 }

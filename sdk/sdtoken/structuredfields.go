@@ -146,12 +146,13 @@ func parseSFString(item string) (string, error) {
 		return "", fmt.Errorf("%w: unescaped double quote in sf-string", ErrStructuredField)
 	}
 
-	s := b.String()
-	if s == "" {
-		return "", fmt.Errorf("%w: empty sf-string", ErrStructuredField)
-	}
-	return s, nil
+	// Zero sf-quoted content is a valid sf-string (RFC 9651 section
+	// 4.2.2: sf-string = DQUOTE *sf-quoted DQUOTE), and formatSFString
+	// emits `""` for the empty string; the parser accepts its own
+	// formatter's output.
+	return b.String(), nil
 }
+
 
 // formatSFString renders one sf-string, escaping DQUOTE and backslash.
 func formatSFString(s string) string {

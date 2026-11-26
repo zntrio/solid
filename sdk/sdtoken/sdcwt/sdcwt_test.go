@@ -612,3 +612,36 @@ var errCnonceReplay = errCnonce("cnonce replayed")
 type errCnonce string
 
 func (e errCnonce) Error() string { return string(e) }
+
+func TestSDCWT_ZeroDisclosuresPresentable(t *testing.T) {
+	// Found with ephyra property-based testing (ephyra-harness/).
+	// draft-ietf-spice-sd-cwt-08 section 7: a holder must be able to
+	// present an issued SD-CWT. An issuance with no selectively
+	// disclosable claims is legitimate; the issuer must not mint a
+	// token its own holder rejects ("sd-cwt carries no sd_claims
+	// header") because the nil disclosure slice marshals as CBOR null
+	// instead of an empty array in the unprotected sd_claims header.
+	issuerKP, issuerSetP := newKeyMaterial(t)
+	iss := NewIssuer(cose.AlgorithmES256, issuerKP)
+
+	issued, disclosures, err := iss.Issue(context.Background(), map[any]any{
+		uint64(1): "https://issuer.example.com",
+		uint64(2): "holder-123",
+	})
+	if err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	if len(disclosures) != 0 {
+		t.Fatalf("no disclosable claims: got %d disclosures", len(disclosures))
+	}
+
+	// The issuer key doubles as the holder key in this fixture.
+	holderKP, _ := newKeyMaterial(t)
+	hold := NewHolder(issuerSetP, cose.AlgorithmES256, holderKP)
+
+	presentation, err := hold.Present(context.Background(), issued, nil)
+	if err != nil {
+		t.Fatalf("zero-disclosure SD-CWT must be presentable: %v", err)
+	}
+	_ = presentation
+}

@@ -57,6 +57,13 @@ func WellKnownURL(resourceIdentifier, suffix string) (string, error) {
 	if u.Scheme != httpsScheme {
 		return "", fmt.Errorf("resourcemetadata: resource identifier %q must use the https scheme, got %q", resourceIdentifier, u.Scheme)
 	}
+	// RFC 3986 section 3.2: an authority requires a host; RFC 9728
+	// section 1.2 requires a valid https URL. url.Parse accepts
+	// empty-host forms (https:///path, https://?q); they must not
+	// produce a metadata location (compare cimd.validRedirectURI).
+	if u.Host == "" {
+		return "", fmt.Errorf("resourcemetadata: resource identifier %q must carry a host component", resourceIdentifier)
+	}
 	if u.Fragment != "" || strings.Contains(resourceIdentifier, "#") {
 		return "", fmt.Errorf("resourcemetadata: resource identifier %q must not contain a fragment component", resourceIdentifier)
 	}

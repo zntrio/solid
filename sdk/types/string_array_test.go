@@ -192,3 +192,22 @@ func TestStringArray_HasOneOf(t *testing.T) {
 		})
 	}
 }
+
+func TestStringArray_RemoveIsExact(t *testing.T) {
+	// Found with ephyra property-based testing (ephyra-harness/).
+	// RFC 6749 section 3.3: protocol tokens (scopes, grant types,
+	// audience URIs) are case-sensitive — Contains and AddIfNotContains
+	// match exactly. Remove must not delete a case-different entry:
+	// it either removes the exact token or leaves the list untouched.
+	s := StringArray{"a", "b", "B"}
+	s.Remove("B")
+	want := StringArray{"a", "b"}
+	if !cmp.Equal(s, want) {
+		t.Errorf("Remove(\"B\") = %v, want %v (case-insensitive removal of a case-sensitive token)", s, want)
+	}
+	s2 := StringArray{"a", "b"}
+	s2.Remove("A")
+	if !cmp.Equal(s2, StringArray{"a", "b"}) {
+		t.Errorf("Remove(\"A\") = %v, want [a b] (must not match \"a\" case-insensitively)", s2)
+	}
+}

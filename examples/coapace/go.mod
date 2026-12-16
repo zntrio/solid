@@ -15,7 +15,7 @@ replace zntr.io/solid => ../../
 
 require (
 	github.com/lestrrat-go/jwx/v3 v3.4.0
-	github.com/pion/dtls/v3 v3.1.10
+	github.com/pion/dtls/v3 v3.1.14
 	github.com/plgd-dev/go-coap/v3 v3.5.4
 	github.com/veraison/go-cose v1.3.0
 	zntr.io/solid v0.0.0-00010101000000-000000000000

@@ -52,10 +52,11 @@ type Key = jwxjwk.Key
 // import jwx directly.
 type Set = jwxjwk.Set
 
-// Parse parses a JWK or JWKS JSON document into a Set. AKP entries
-// (post-quantum ML-DSA keys, draft-ietf-cose-dilithium) are not supported
-// by jwx and are decoded by the native AKP parser; sets may mix AKP and
-// standard entries. Standard entries remain strictly parsed.
+// Parse parses a JWK or JWKS JSON document into a Set. AKP entries (PQ/T
+// composite ML-DSA keys, draft-ietf-jose-pq-composite-sigs) are not
+// supported by jwx and are decoded by the native composite AKP parser;
+// sets may mix AKP and standard entries. Standard entries remain strictly
+// parsed.
 func Parse(data []byte) (Set, error) {
 	// Detect the document shape first.
 	var probe struct {
@@ -83,7 +84,7 @@ func Parse(data []byte) (Set, error) {
 
 	case probe.Kty == akpKty:
 		// Single AKP key.
-		k, err := ParseMLDSAJWK(data)
+		k, err := ParseCompositeJWK(data)
 		if err != nil {
 			return nil, err
 		}
@@ -99,7 +100,8 @@ func Parse(data []byte) (Set, error) {
 	}
 }
 
-// parseSingleKey decodes one key entry, routing AKP to the native parser.
+// parseSingleKey decodes one key entry, routing AKP to the native
+// composite parser.
 func parseSingleKey(entry []byte) (Key, error) {
 	var ktyProbe struct {
 		Kty string `json:"kty"`
@@ -108,7 +110,7 @@ func parseSingleKey(entry []byte) (Key, error) {
 		return nil, fmt.Errorf("unable to parse key entry: %w", err)
 	}
 	if ktyProbe.Kty == akpKty {
-		return ParseMLDSAJWK(entry)
+		return ParseCompositeJWK(entry)
 	}
 	k, err := jwxjwk.ParseKey(entry)
 	if err != nil {

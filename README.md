@@ -65,7 +65,7 @@ Each rule below is a design decision. The full record with evidence lives in [`d
 | PKCE | Public clients, `plain` allowed | All clients, S256 only, constant-time compare |
 | Client authentication | Secrets permitted | Asymmetric only: `private_key_jwt`, mTLS, attestation, SPIFFE |
 | Dynamic CIMD clients | Draft: fetched document as-is | Operator metadata policy (Federation 1.0 §6.1.3.1 operators) applied before credential enforcement (D-21) |
-| JOSE algorithms | Full registry | Elliptic curves + ML-DSA. No HS, RS, PS, `none` |
+| JOSE algorithms | Full registry | Elliptic curves + composite ML-DSA. No HS, RS, PS, `none` |
 | Token content | Implementation choice | No PII. `jti`-addressed subject record, pairwise identifiers |
 | `id_token` in code flow | Required by OIDC Core | Opt-in: SD-JWT `id_token` (RFC 9901), digests only, values in `id_token_disclosures`; not issued by default (D-12.1) |
 | Refresh tokens | Rotation optional (BCP) or MAY (2.1) | Unconditional rotation, replay revokes the grant family |
@@ -151,8 +151,9 @@ Conformance detail with executed test proof lives in [`docs/COMPLIANCE_REPORT.md
 
 | Standard | Notes |
 |---|---|
-| [RFC 7519](https://tools.ietf.org/html/rfc7519) — JWT | EC + ML-DSA allowlist at sign time and check time |
-| [RFC 8392](https://www.rfc-editor.org/rfc/rfc8392) — CWT | COSE_Sign1, EC + ML-DSA only |
+| [RFC 7519](https://tools.ietf.org/html/rfc7519) — JWT | EC + composite ML-DSA allowlist at sign time and check time |
+| [RFC 8392](https://www.rfc-editor.org/rfc/rfc8392) — CWT | COSE_Sign1, EC + composite ML-DSA only |
+| [draft-ietf-jose-pq-composite-sigs-07](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/) + [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) — Composite ML-DSA | PQ/T hybrid signatures: ML-DSA-44/65/87 × ES256/ES384/Ed25519; pure ML-DSA removed |
 | [draft-ietf-jose-hpke-encrypt-22](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-encrypt/) — HPKE with JWE | Integrated + Key Encryption modes |
 | [draft-ietf-cose-hpke-27](https://datatracker.ietf.org/doc/draft-ietf-cose-hpke/) — HPKE with COSE | Shared ciphersuite registry with the JWE strategy |
 | Reference tokens | Random string, signed UUID (verifiable) |

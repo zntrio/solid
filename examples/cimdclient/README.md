@@ -18,7 +18,7 @@ sequenceDiagram
     participant D as Client ID Metadata Document (cimddemo fixture)
     participant T as AS /token
 
-    C->>C: rebuild JWK (AKP, ML-DSA-65) from the published fixture seed
+    C->>C: rebuild JWK (AKP, composite ML-DSA) from the published fixture seed
     C->>T: POST client_credentials, client_assertion signed with that key, client_id=https://cimd.example.org/client, DPoP proof of the same key
     T->>AS: no static registration for the URL-shaped identifier
     AS->>D: fetch document (allow-list pinned host, SSRF-hardened fetcher)

@@ -39,7 +39,7 @@ sequenceDiagram
     participant S as AS :8080
     participant M as MCP server :8090 (CIMD, K_M, tool get_signed_timestamp)
     participant R as Backend resource server :8085 (CIMD)
-    Note over A: key = ML-DSA-65 fixture (assertions, JAR, DPoP)
+    Note over A: key = composite ML-DSA fixture (assertions, JAR, DPoP)
     A->>S: POST /par (JAR request object, + client_assertion, DPoP proof)
     S-->>A: request_uri
     U->>S: GET /authorize?client_id&request_uri (Basic hello:world)

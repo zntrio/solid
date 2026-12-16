@@ -173,20 +173,21 @@ func (d *Document) ToClient() (*clientv1.Client, error) {
 // rawJWK carries the RFC 7517 JWK fields needed to detect private or
 // symmetric key material.
 type rawJWK struct {
-	Kty string          `json:"kty"`
-	K   json.RawMessage `json:"k"`
-	D   json.RawMessage `json:"d"`
-	P   json.RawMessage `json:"p"`
-	Q   json.RawMessage `json:"q"`
-	Dp  json.RawMessage `json:"dp"`
-	Dq  json.RawMessage `json:"dq"`
-	Qi  json.RawMessage `json:"qi"`
+	Kty  string          `json:"kty"`
+	K    json.RawMessage `json:"k"`
+	D    json.RawMessage `json:"d"`
+	Priv json.RawMessage `json:"priv"`
+	P    json.RawMessage `json:"p"`
+	Q    json.RawMessage `json:"q"`
+	Dp   json.RawMessage `json:"dp"`
+	Dq   json.RawMessage `json:"dq"`
+	Qi   json.RawMessage `json:"qi"`
 }
 
 // rejectPrivateJWKMaterial fails when the JWK Set contains private key
-// parameters: "d" for EC, OKP, and AKP (ML-DSA, draft-ietf-cose-dilithium)
-// keys, RSA private parameters, or an octet key "k" (which is secret
-// material by definition).
+// parameters: "d" for EC and OKP keys, "priv" for AKP (composite ML-DSA,
+// draft-ietf-jose-pq-composite-sigs) keys, RSA private parameters, or an
+// octet key "k" (which is secret material by definition).
 func rejectPrivateJWKMaterial(jwks []byte) error {
 	var keySet struct {
 		Keys []rawJWK `json:"keys"`
@@ -197,9 +198,13 @@ func rejectPrivateJWKMaterial(jwks []byte) error {
 	for i := range keySet.Keys {
 		k := &keySet.Keys[i]
 		switch k.Kty {
-		case "EC", "OKP", "AKP":
+		case "EC", "OKP":
 			if len(k.D) > 0 {
 				return fmt.Errorf("cimd: jwks key %d is a private %s key", i, k.Kty)
+			}
+		case "AKP":
+			if len(k.Priv) > 0 {
+				return fmt.Errorf("cimd: jwks key %d is a private AKP key", i)
 			}
 		case "RSA":
 			if len(k.D) > 0 || len(k.P) > 0 || len(k.Q) > 0 ||

@@ -19,7 +19,6 @@ package main
 
 import (
 	"context"
-	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -31,6 +30,7 @@ import (
 	jwxjwk "github.com/lestrrat-go/jwx/v3/jwk"
 
 	exampleenv "zntr.io/solid/examples/internal/exampleenv"
+	"zntr.io/solid/sdk/compsig"
 	"zntr.io/solid/sdk/jwk"
 	"zntr.io/solid/sdk/token/jwt"
 )
@@ -40,7 +40,7 @@ type attestationData struct {
 	ClientPublicKey json.RawMessage `json:"clientPublicKey"`
 }
 
-func signHandler(priv *mldsa.PrivateKey) http.Handler {
+func signHandler(priv *compsig.Key) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now().Unix()
 
@@ -57,7 +57,7 @@ func signHandler(priv *mldsa.PrivateKey) http.Handler {
 		// Public key should also be under a proof of possession to prevent spoofing.
 		//
 		// Prepare the public JWK of the signing key for the header
-		privJWK, err := jwk.NewMLDSAKey(priv)
+		privJWK, err := jwk.NewCompositeKey(priv)
 		if err != nil {
 			http.Error(w, "Unable to import signing key", http.StatusInternalServerError)
 			return
@@ -86,7 +86,7 @@ func signHandler(priv *mldsa.PrivateKey) http.Handler {
 				"jwk": data.ClientPublicKey,
 			},
 		}
-		response, err := jwt.ClientAttestationSigner(string(jwk.MLDSA65), func(context.Context) (jwxjwk.Key, error) { //nolint:revive // key provider takes no input
+		response, err := jwt.ClientAttestationSigner(jwk.MLDSA44Ed25519, func(context.Context) (jwxjwk.Key, error) { //nolint:revive // key provider takes no input
 			return privJWK, nil
 		}).Sign(r.Context(), claims)
 		if err != nil {
@@ -99,10 +99,10 @@ func signHandler(priv *mldsa.PrivateKey) http.Handler {
 	})
 }
 
-func publicKeyHandler(pub *mldsa.PublicKey) http.Handler {
+func publicKeyHandler(pub *compsig.Key) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Prepare protected payload
-		pubJWK, err := jwk.NewMLDSAKeyFromPublic(pub)
+		pubJWK, err := jwk.NewCompositeKeyFromPublic(pub)
 		if err != nil {
 			http.Error(w, "Unable to import public key", http.StatusInternalServerError)
 			return
@@ -128,17 +128,18 @@ func main() {
 	// The attestation server signs with a fixed example fixture key so the
 	// authorization server (which pins the corresponding public key in its
 	// static client registry) verifies attestations across processes. The
-	// seed is a published example fixture, not production key material; a
-	// real attestation service derives its key from secure hardware.
-	seed, err := base64.RawURLEncoding.DecodeString("c29saWQtYXR0ZXN0YXRpb24tc2VydmVyLWZpeHR1cmU")
+	// composite private key (ML-DSA-44 seed || Ed25519 seed) is a published
+	// example fixture, not production key material; a real attestation
+	// service derives its key from secure hardware.
+	privBytes, err := base64.RawURLEncoding.DecodeString("c29saWQtYXR0ZXN0YXRpb24tc2VydmVyLWZpeHR1cmVzb2xpZC1hdHRlc3QtZWQyNTUxOS1zZWVkLTAwMDEwMA")
 	if err != nil {
 		panic(err)
 	}
-	priv, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	priv, err := compsig.DeserializePrivateKey(compsig.MLDSA44Ed25519, privBytes)
 	if err != nil {
 		panic(err)
 	}
-	pub := priv.PublicKey()
+	pub := priv
 
 	// Create router
 	http.Handle("/attestations/sign", signHandler(priv))

@@ -153,7 +153,6 @@ func parseSFString(item string) (string, error) {
 	return b.String(), nil
 }
 
-
 // formatSFString renders one sf-string, escaping DQUOTE and backslash.
 func formatSFString(s string) string {
 	var b strings.Builder

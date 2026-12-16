@@ -27,8 +27,8 @@ import (
 
 	flowv1 "zntr.io/solid/api/oidc/flow/v1"
 	"zntr.io/solid/oidc"
+	"zntr.io/solid/sdk/token/verifiable"
 	"zntr.io/solid/server/httpkit"
-	"zntr.io/solid/server/services/token"
 )
 
 // TestAdversarial_CIBAApproverSubstitution pins CIBA Core section 8/11:
@@ -85,8 +85,13 @@ func TestAdversarial_DPoPBlankJTI(t *testing.T) {
 // accept POST only, and the token value never arrives via the URL query.
 func TestAdversarial_IntrospectionRevocationHTTPPosture(t *testing.T) {
 	issuer := "http://127.0.0.1:8080"
-	tokenz := token.New(nil, nil, nil, nil, nil, nil, nil, nil)
-
+	h := newHarness(t)
+	tokenz := newAllGrantsService(t, fullDeps(
+		verifiable.Token(verifiable.UUIDv7Source(), []byte("adversarial-at-key-0123456789")),
+		verifiable.Token(verifiable.UUIDv7Source(), []byte("adversarial-rt-key-0123456789")),
+		h.clients, h.authSessions, h.deviceSessions, h.backchannelSessions,
+		h.tokens, h.resources,
+	))
 	mux := http.NewServeMux()
 	mux.Handle("/token/introspect", httpkit.TokenIntrospection(issuer, tokenz))
 	mux.Handle("/token/revoke", httpkit.TokenRevocation(issuer, tokenz))

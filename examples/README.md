@@ -135,7 +135,7 @@ go run ./examples/coapace
 What each demo exercises:
 
 * **`deviceclient`** — `client_credentials` with a `private_key_jwt` assertion
-  (ML-DSA-65) plus a DPoP proof; the returned access token is DPoP-bound when
+  (composite ML-DSA) plus a DPoP proof; the returned access token is DPoP-bound when
   calling the resource server.
 * **`attestationclient`** — generates a fresh client instance key, obtains a
   client attestation JWT from the attestation server, proves possession of
@@ -157,7 +157,7 @@ What each demo exercises:
   (`token_type: DPoP`, no refresh token, per RFC 9700 §4.12.2).
 * **`agentclient`** — an AI agent acting on behalf of a user through a
   delegation chain: CIMD client identity
-  (`https://agent.example.org/ai-agent`, ML-DSA-65 key driving assertions,
+  (`https://agent.example.org/ai-agent`, composite ML-DSA key driving assertions,
   JAR and DPoP), PAR with `request_uri` consumption, mocked user approval
   (Basic login) with a JARM `query.jwt` response, DPoP-bound
   authorization_code redemption, then a first RFC 8693 token exchange
@@ -188,7 +188,7 @@ What each demo exercises:
   `opaque` (default, verifiable UUIDv7 reference tokens) or `cwt`
   (RFC 8392 CBOR Web Tokens signed with an ephemeral ES256 key).
 * `SOLID_EXAMPLE_SIGNING_KEY` — signing key as a JWK JSON document. When
-  unset, an ephemeral ML-DSA-65 key is generated at boot **with a loud
+  unset, an ephemeral composite ML-DSA key is generated at boot **with a loud
   warning**: tokens do not survive a restart. Set it for anything beyond
   local testing.
 * `SOLID_EXAMPLE_ENCRYPTION_KEY` — token encryption key as a JWK JSON

@@ -30,12 +30,59 @@ import (
 	"zntr.io/solid/oidc"
 	random "zntr.io/solid/sdk/random"
 	"zntr.io/solid/sdk/rfcerrors"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 )
 
+// CIBAGrant builds the OpenID CIBA Core 1.0 grant handler from the shared
+// Deps. It reads only its own dependency subset — the backchannel
+// authentication session store, the resource registry (RFC 8707 audience
+// validation), the access-token generator and the token store — and
+// validates them at construction so a miswired assembly fails fast.
+func CIBAGrant(deps *Deps) Grant {
+	return Grant{
+		GrantType: oidc.GrantTypeCIBA,
+		Validate: func() error {
+			var missing []string
+			if isNil(deps.BackchannelSessions) {
+				missing = append(missing, "BackchannelSessions")
+			}
+			if isNil(deps.Resources) {
+				missing = append(missing, "Resources")
+			}
+			if isNil(deps.AccessTokenGen) {
+				missing = append(missing, "AccessTokenGen")
+			}
+			if isNil(deps.Tokens) {
+				missing = append(missing, "Tokens")
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing dependencies: %v", missing)
+			}
+			return nil
+		},
+		Handle: func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+			return cibaGrantHandler{
+				backchannelSessions: deps.BackchannelSessions,
+				resources:           deps.Resources,
+				accessTokenGen:      deps.AccessTokenGen,
+				tokens:              deps.Tokens,
+			}.handle(ctx, client, req)
+		},
+	}
+}
+
+// cibaGrantHandler closes over only the CIBA grant's deps.
+type cibaGrantHandler struct {
+	backchannelSessions storage.BackchannelAuthenticationSession
+	resources           storage.ResourceReader
+	accessTokenGen      sdktoken.Generator
+	tokens              storage.Token
+}
+
 //nolint:gocyclo,funlen // linear CIBA-section-11-ordered validation chain; each guard is a protocol requirement
-func (s *service) ciba(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+func (h cibaGrantHandler) handle(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 	grant := req.GetCiba()
 
@@ -73,7 +120,7 @@ func (s *service) ciba(ctx context.Context, client *clientv1.Client, req *flowv1
 	}
 
 	// Resolve backchannel authentication session
-	session, err := s.backchannelSessions.GetByAuthReqID(ctx, req.Issuer, grant.AuthReqId)
+	session, err := h.backchannelSessions.GetByAuthReqID(ctx, req.Issuer, grant.AuthReqId)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -138,7 +185,7 @@ func (s *service) ciba(ctx context.Context, client *clientv1.Client, req *flowv1
 		// authorization_pending or slow_down; the session keeps polling
 		// state.
 		res.Error, err = enforcePollInterval(backchannelPollTiming(session), func() error {
-			return s.backchannelSessions.UpdateByAuthReqID(ctx, req.Issuer, grant.AuthReqId, session)
+			return h.backchannelSessions.UpdateByAuthReqID(ctx, req.Issuer, grant.AuthReqId, session)
 		})
 		if err != nil {
 			return res, fmt.Errorf("auth_req_id '%s' poll throttle: %w", grant.AuthReqId, err)
@@ -167,7 +214,7 @@ func (s *service) ciba(ctx context.Context, client *clientv1.Client, req *flowv1
 	// issuance the session is gone, so a later replay hits the
 	// unknown-auth_req_id path above (invalid_grant, CIBA section 11:
 	// replay and unknown are deliberately indistinguishable).
-	consumed, err := s.backchannelSessions.DeleteAndGetByAuthReqID(ctx, req.Issuer, grant.AuthReqId)
+	consumed, err := h.backchannelSessions.DeleteAndGetByAuthReqID(ctx, req.Issuer, grant.AuthReqId)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			// Lost a concurrent poll: the session was consumed between
@@ -196,7 +243,7 @@ func (s *service) ciba(ctx context.Context, client *clientv1.Client, req *flowv1
 		// resource registry before it reaches the minted token — an
 		// attacker-controlled bc-authorize parameter never lands verbatim
 		// in the aud claim.
-		if _, errAud := s.resources.GetByURI(ctx, *session.Audience); errAud != nil {
+		if _, errAud := h.resources.GetByURI(ctx, *session.Audience); errAud != nil {
 			if errors.Is(errAud, storage.ErrNotFound) {
 				res.Error = rfcerrors.InvalidTarget().Build()
 				return res, fmt.Errorf("unknown audience '%s'", *session.Audience)
@@ -216,7 +263,7 @@ func (s *service) ciba(ctx context.Context, client *clientv1.Client, req *flowv1
 	// refresh tokens — RFC 9700 section 4.12.2, exfiltrated long-lived
 	// refresh tokens are the primary loot of cross-device phishing
 	// exploits).
-	at, err := s.generateAccessToken(ctx, client, tm, req.TokenConfirmation)
+	at, err := mintAccessToken(ctx, h.accessTokenGen, h.tokens, client, tm, req.TokenConfirmation)
 	if err != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to generate access token: %w", err)

@@ -34,7 +34,8 @@ import (
 // numbers isolate the protocol cost from presentation concerns.
 //
 // Every flow runs under both signature profiles: the classic ES256 P-256
-// fixtures and the post-quantum ML-DSA-44 (FIPS 204 / RFC 9964, kty AKP)
+// fixtures and the composite ML-DSA-44-Ed25519 (draft-ietf-jose-pq-composite-sigs,
+// kty AKP)
 // profile, so the lattice-signature cost is measured through the same
 // service paths.
 //
@@ -46,12 +47,12 @@ import (
 var benchCtx = context.Background()
 
 // benchProfiles are the signature profiles under which every flow benchmark
-// runs. ES256 is the classical baseline; ML-DSA-44 is the post-quantum
-// profile the benchmarks migrate to.
+// runs. ES256 is the classical baseline; composite ML-DSA-44-Ed25519 is the
+// post-quantum profile the benchmarks migrate to.
 func benchProfiles() map[string]sigProfile {
 	return map[string]sigProfile{
-		"ES256":     es256Profile{},
-		"ML-DSA-44": mldsa44Profile{},
+		"ES256":             es256Profile{},
+		"ML-DSA-44-Ed25519": compsigProfile{},
 	}
 }
 

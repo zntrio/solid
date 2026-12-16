@@ -68,9 +68,10 @@ func (staticSubjectResolver) Resolve(_ context.Context, claims *SubjectTokenClai
 	}, nil
 }
 
-// idjagIssuanceHarness assembles the service wired for ID-JAG issuance.
+// idjagIssuanceHarness assembles the token-exchange grant handler wired
+// for ID-JAG issuance.
 type idjagIssuanceHarness struct {
-	service *service
+	handler *tokenExchangeGrantHandler
 	signer  *idjagmock.MockSigner
 	tokens  *storagemock.MockToken
 }
@@ -90,10 +91,14 @@ func newIDJAGIssuanceHarness(t *testing.T) *idjagIssuanceHarness {
 		},
 	}
 
-	svc := NewWithOptions(nil, nil, nil, nil, nil, nil, tokens, nil,
-		WithIDJAGIssuance(signer, audience, staticSubjectResolver{})).(*service)
+	h := &tokenExchangeGrantHandler{
+		tokens:                tokens,
+		idjagSigner:           signer,
+		idjagAudienceResolver: audience,
+		idjagSubjectResolver:  staticSubjectResolver{},
+	}
 
-	return &idjagIssuanceHarness{service: svc, signer: signer, tokens: tokens}
+	return &idjagIssuanceHarness{handler: h, signer: signer, tokens: tokens}
 }
 
 // idjagClient assembles a token-exchange capable client.
@@ -174,7 +179,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 				return "idjag-jwt", nil
 			})
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -194,7 +199,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 		req := idjagIssuanceRequest("")
 		*req.Audience = "https://evil.example/"
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -208,7 +213,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 		req := idjagIssuanceRequest("")
 		req.Audience = nil
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -225,7 +230,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 		expired.Metadata.ExpiresAt = uint64(now.Add(-time.Minute).Unix()) //nolint:gosec // unix time
 		h.tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(expired, nil)
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -242,7 +247,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 		foreign.Metadata.ClientId = "other-client"
 		h.tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(foreign, nil)
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -257,7 +262,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 
 		h.tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(idjagRefreshToken(now), nil)
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -271,7 +276,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 		req := idjagIssuanceRequest("")
 		req.GetTokenExchange().SubjectTokenType = oidc.TokenExchangeIDTokenType
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -286,7 +291,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 
 		h.tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(nil, storage.ErrNotFound)
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -309,7 +314,7 @@ func Test_service_tokenExchangeIDJAG(t *testing.T) {
 				return "idjag-jwt", nil
 			})
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -324,9 +329,9 @@ func Test_service_tokenExchangeIDJAG_coverage(t *testing.T) {
 	timeFunc = func() time.Time { return now }
 
 	t.Run("fails closed when issuance roles are unwired", func(t *testing.T) {
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, nil).(*service)
+		h := &tokenExchangeGrantHandler{}
 
-		res, err := svc.tokenExchange(context.Background(), idjagClient(), idjagIssuanceRequest(""))
+		res, err := h.handle(context.Background(), idjagClient(), idjagIssuanceRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -342,7 +347,7 @@ func Test_service_tokenExchangeIDJAG_coverage(t *testing.T) {
 
 		h.tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(idjagRefreshToken(now), nil)
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -362,12 +367,16 @@ func Test_service_tokenExchangeIDJAG_coverage(t *testing.T) {
 				ClientIDMapping: map[string]string{idjagClientID: idjagTargetClient},
 			},
 		}
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, tokens, nil,
-			WithIDJAGIssuance(idjagmock.NewMockSigner(ctrl), audience, failingSubjects)).(*service)
+		h := &tokenExchangeGrantHandler{
+			tokens:                tokens,
+			idjagSigner:           idjagmock.NewMockSigner(ctrl),
+			idjagAudienceResolver: audience,
+			idjagSubjectResolver:  failingSubjects,
+		}
 
 		tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(idjagRefreshToken(now), nil)
 
-		res, err := svc.tokenExchange(context.Background(), idjagClient(), idjagIssuanceRequest(""))
+		res, err := h.handle(context.Background(), idjagClient(), idjagIssuanceRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -382,7 +391,7 @@ func Test_service_tokenExchangeIDJAG_coverage(t *testing.T) {
 		revoked.Status = tokenv1.TokenStatus_TOKEN_STATUS_REVOKED
 		h.tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(revoked, nil)
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), idjagIssuanceRequest(""))
+		res, err := h.handler.handle(context.Background(), idjagClient(), idjagIssuanceRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -395,7 +404,7 @@ func Test_service_tokenExchangeIDJAG_coverage(t *testing.T) {
 		h := newIDJAGIssuanceHarness(t)
 		h.tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(nil, errors.New("storage down"))
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), idjagIssuanceRequest(""))
+		res, err := h.handler.handle(context.Background(), idjagClient(), idjagIssuanceRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -429,7 +438,7 @@ func Test_service_tokenExchangeIDJAG_coverage(t *testing.T) {
 				return "idjag-jwt", nil
 			})
 
-		res, err := h.service.tokenExchange(context.Background(), idjagClient(), req)
+		res, err := h.handler.handle(context.Background(), idjagClient(), req)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -447,12 +456,16 @@ func Test_service_tokenExchangeIDJAG_coverage(t *testing.T) {
 				ClientIDMapping: map[string]string{}, // no mapping for the client
 			},
 		}
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, tokens, nil,
-			WithIDJAGIssuance(idjagmock.NewMockSigner(ctrl), audience, staticSubjectResolver{})).(*service)
+		h := &tokenExchangeGrantHandler{
+			tokens:                tokens,
+			idjagSigner:           idjagmock.NewMockSigner(ctrl),
+			idjagAudienceResolver: audience,
+			idjagSubjectResolver:  staticSubjectResolver{},
+		}
 
 		tokens.EXPECT().GetByValue(gomock.Any(), idjagTestIssuer, "refresh-token-value").Return(idjagRefreshToken(now), nil)
 
-		res, err := svc.tokenExchange(context.Background(), idjagClient(), idjagIssuanceRequest(""))
+		res, err := h.handle(context.Background(), idjagClient(), idjagIssuanceRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}

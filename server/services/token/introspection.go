@@ -65,7 +65,7 @@ func (s *service) Introspect(ctx context.Context, req *tokenv1.IntrospectRequest
 	}
 
 	// Retrieve caller client information
-	_, err = s.clients.Get(ctx, req.Client.ClientId)
+	_, err = s.deps.Clients.Get(ctx, req.Client.ClientId)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -75,7 +75,7 @@ func (s *service) Introspect(ctx context.Context, req *tokenv1.IntrospectRequest
 		return res, fmt.Errorf("unable to retrieve client details: %w", err)
 	}
 	// Retrieve token by value
-	t, err := s.tokens.GetByValue(ctx, req.Issuer, req.Token)
+	t, err := s.deps.Tokens.GetByValue(ctx, req.Issuer, req.Token)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to retrieve to token: %w", err)
@@ -105,7 +105,7 @@ func (s *service) Introspect(ctx context.Context, req *tokenv1.IntrospectRequest
 	// about the token; anyone else gets the same no-cause-distinction
 	// envelope as an unknown token.
 	if t.Status == tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE && t.Metadata != nil && t.Metadata.ClientId != req.Client.ClientId {
-		owner, err := s.clients.Get(ctx, t.Metadata.ClientId)
+		owner, err := s.deps.Clients.Get(ctx, t.Metadata.ClientId)
 		if err != nil || !types.Contains(owner.GetAuthorizedIntrospectionClients(), req.Client.ClientId) {
 			res.Token = &tokenv1.Token{
 				Issuer: req.Issuer,

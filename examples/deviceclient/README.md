@@ -13,7 +13,7 @@ Prerequisite: `authorizationserver` and `resourceserver` running
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as deviceclient (fixture key ML-DSA-65)
+    participant C as deviceclient (fixture key composite ML-DSA)
     participant T as AS /token
     participant R as Resource server :8085
 
@@ -69,7 +69,7 @@ end-user tokens; a `client_credentials` token carries no login event).
 ## What it proves
 
 * Client authentication is asymmetric only (`private_key_jwt`,
-  ML-DSA-65): no secrets over the wire.
+  composite ML-DSA): no secrets over the wire.
 * DPoP sender-constrains both the minted token (proof at the token
   endpoint) and its use (fresh proof with `ath` at the resource).
 * The resource server refuses bearer use of a DPoP-bound token

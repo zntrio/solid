@@ -81,16 +81,17 @@ func (ds *defaultSigner) Sign(ctx context.Context, claims any) (string, error) {
 		return "", errAlg
 	}
 
-	// Prepare signer. ML-DSA keys (AKP) are signed through the external
-	// RFC 9964 signer; every other algorithm goes through the go-cose
+	// Prepare signer. Composite AKP keys are signed through the external
+	// composite signer; every other algorithm goes through the go-cose
 	// constructor on the materialized crypto.Signer.
 	var signer cose.Signer
-	if akp, isAKP := keySigner.(*jwk.MLDSAKey); isAKP {
-		signer, err = CoseSignerMLDSAForKey(akp)
+	switch ks := keySigner.(type) {
+	case *jwk.CompositeKey:
+		signer, err = CoseSignerCompositeForKey(ks)
 		if err != nil {
 			return "", err
 		}
-	} else {
+	default:
 		cryptoSigner, isCryptoSigner := keySigner.(crypto.Signer)
 		if !isCryptoSigner {
 			return "", fmt.Errorf("unable to materialize signing key: unsupported key type %T", keySigner)
@@ -146,15 +147,17 @@ func (ds *defaultSigner) ContentType() string {
 }
 
 // supportedSignAlgorithms is the COSE signing algorithm allowlist for the
-// CWT serializer: elliptic curves and ML-DSA only, no RSA / HS families
-// (project security posture), mirroring the JOSE allowlist.
+// CWT serializer: elliptic curves and PQ/T composite ML-DSA only, no RSA /
+// HS families (project security posture), mirroring the JOSE allowlist.
 var supportedSignAlgorithms = []cose.Algorithm{
 	cose.AlgorithmES256,
 	cose.AlgorithmES384,
 	cose.AlgorithmES512,
-	AlgorithmMLDSA44,
-	AlgorithmMLDSA65,
-	AlgorithmMLDSA87,
+	AlgorithmMLDSA44ES256,
+	AlgorithmMLDSA65ES256,
+	AlgorithmMLDSA65ES384,
+	AlgorithmMLDSA87ES384,
+	AlgorithmMLDSA44Ed25519,
 }
 
 // EnforceAlgorithmAllowlist rejects any signing algorithm outside the
@@ -189,13 +192,14 @@ func ResolveSigningKey(ctx context.Context, keyProvider jwk.KeyProviderFunc) (si
 		return nil, "", fmt.Errorf("key provider returned a unidentifiable key")
 	}
 
-	// AKP keys bypass the jwx private-key check (jwx does not know the
-	// key type); their own constructor guarantees private material.
-	if akp, isAKP := key.(*jwk.MLDSAKey); isAKP {
-		if akp.PrivateKey() == nil {
+	// Composite AKP keys bypass the jwx private-key check (jwx does not
+	// know the key type); their own constructor guarantees private
+	// material.
+	if ck, isComposite := key.(*jwk.CompositeKey); isComposite {
+		if ck.PrivateKey() == nil {
 			return nil, "", fmt.Errorf("key provider returned a public key which is unusable for signing purpose")
 		}
-		return akp, kid, nil
+		return ck, kid, nil
 	}
 
 	isPrivate, err := jwxjwk.IsPrivateKey(key)

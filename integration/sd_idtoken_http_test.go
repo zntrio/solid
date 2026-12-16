@@ -55,7 +55,6 @@ import (
 	"zntr.io/solid/server/services/authorization"
 	backchannel "zntr.io/solid/server/services/backchannel"
 	"zntr.io/solid/server/services/device"
-	"zntr.io/solid/server/services/token"
 	inmemory "zntr.io/solid/server/storage/inmemory"
 )
 
@@ -118,7 +117,9 @@ func newSDIDTokenHarness(t testing.TB) (*sdidtHarness, jwk.Set) {
 
 	authz := authorization.New(clients, authRequests, authSessions, authorizationCodes, requestURIs,
 		authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}))
-	tokenz := token.NewWithOptions(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources, token.WithIDTokenGenerator(idTokens))
+	deps := fullDeps(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+	deps.IDTokenGen = idTokens
+	tokenz := newAllGrantsService(t, deps)
 	backchannelz := backchannel.New(clients, backchannelSessions, generator.DefaultAuthReqID(),
 		backchannel.HintResolverFunc(func(context.Context, *flowv1.BackchannelAuthenticationRequest) (string, error) { return "", nil }),
 		authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}), []string{"ES256"})
@@ -463,7 +464,7 @@ func newSDIDTokenHarnessDefaultOff(t *testing.T) (*sdidtHarness, jwk.Set) {
 	storageKey := []byte("integration-storage-key-0123456789ab")
 	accessTokens := verifiable.Token(verifiable.UUIDv7Source(), []byte("integration-at-mac-key"))
 	refreshTokens := verifiable.Token(verifiable.UUIDv7Source(), []byte("integration-rt-mac-key"))
-	tokenz := token.New(accessTokens, refreshTokens, h.clients, h.authSessions, h.deviceSessions, h.backchannelSessions, inmemory.Tokens(storageKey), h.resources)
+	tokenz := newAllGrantsService(t, fullDeps(accessTokens, refreshTokens, h.clients, h.authSessions, h.deviceSessions, h.backchannelSessions, inmemory.Tokens(storageKey), h.resources))
 	h.tokenz = tokenz
 	return h, asPubSet
 }

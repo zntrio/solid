@@ -996,12 +996,12 @@ func Test_service_tokenExchange(t *testing.T) {
 				tt.prepare(tokens, resources, accessTokens)
 			}
 
-			s := &service{
+			h := &tokenExchangeGrantHandler{
 				tokens:         tokens,
 				resources:      resources,
 				accessTokenGen: accessTokens,
 			}
-			got, err := s.tokenExchange(tt.args.ctx, tt.args.client, tt.args.req)
+			got, err := h.handle(tt.args.ctx, tt.args.client, tt.args.req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("service.tokenExchange() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -1340,13 +1340,13 @@ func Test_service_tokenExchangeDelegation(t *testing.T) {
 				tt.prepare(tokens, resources, accessTokens)
 			}
 
-			s := &service{
+			h := &tokenExchangeGrantHandler{
 				tokens:           tokens,
 				resources:        resources,
 				accessTokenGen:   accessTokens,
 				delegationPolicy: tt.policy,
 			}
-			got, err := s.tokenExchange(context.Background(), tt.client, tt.req)
+			got, err := h.handle(context.Background(), tt.client, tt.req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("service.tokenExchange() error = %v, wantErr %v", err, tt.wantErr)
 				return

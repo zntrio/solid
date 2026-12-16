@@ -178,22 +178,23 @@ func candidateSigningKeys(jwks jwk.Set) []jwk.Key {
 }
 
 // verifyWithAnyKey attempts message verification with each candidate key
-// until one verifies. AKP keys (ML-DSA, RFC 9964) verify through the
-// external go-cose verifier implementation; every other key materializes
-// through the go-cose constructor. Claims validation (exp/nbf) stays with
-// the caller: temporal semantics belong to the token consumers, which own
-// their clock.
+// until one verifies. Composite AKP keys (draft-ietf-jose-pq-composite-
+// sigs) verify through the external go-cose verifier implementation; every
+// other key materializes through the go-cose constructor. Claims validation
+// (exp/nbf) stays with the caller: temporal semantics belong to the token
+// consumers, which own their clock.
 func verifyWithAnyKey(msg *cose.Sign1Message, keys []jwk.Key, alg cose.Algorithm) bool {
 	for _, k := range keys {
 		var verifier cose.Verifier
-		if akp, isAKP := k.(*jwk.MLDSAKey); isAKP {
-			v, errVerifier := CoseVerifierMLDSAForKey(akp)
+		switch kk := k.(type) {
+		case *jwk.CompositeKey:
+			v, errVerifier := CoseVerifierCompositeForKey(kk)
 			if errVerifier != nil {
 				continue
 			}
 			verifier = v
-		} else {
-			publicKey, errKey := materializePublicKey(k)
+		default:
+			publicKey, errKey := materializePublicKey(kk)
 			if errKey != nil {
 				continue
 			}

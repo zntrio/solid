@@ -134,7 +134,7 @@ func main() {
 func run() error {
 	ctx := context.Background()
 
-	// Rebuild the agent JWK (AKP, ML-DSA-65) from the published fixture
+	// Rebuild the agent JWK (AKP, composite) from the published fixture
 	// seed: the same private key drives the client assertions, the JAR
 	// request-object signature and the DPoP proofs (deviceclient
 	// precedent); the derived public key matches the JWKS published in
@@ -143,7 +143,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("unable to decode agent seed: %w", err)
 	}
-	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-65","d":%q,"kid":%q,"kty":"AKP","pub":%q}`,
+	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-44-Ed25519","priv":%q,"kid":%q,"kty":"AKP","pub":%q}`,
 		base64.RawURLEncoding.EncodeToString(seed), cimddemo.AgentClientIdentifierURL, cimddemo.AgentClientPubB64)
 
 	// Create the OIDC client for the CIMD identifier: discovery resolves
@@ -172,7 +172,7 @@ func run() error {
 	if !ok {
 		return fmt.Errorf("agent JWK has no key")
 	}
-	prover := dpop.DefaultProver(jwt.DPoPSigner("ML-DSA-65", func(context.Context) (jwk.Key, error) {
+	prover := dpop.DefaultProver(jwt.DPoPSigner("ML-DSA-44-Ed25519", func(context.Context) (jwk.Key, error) {
 		return key, nil
 	}))
 	jkt, err := keyThumbprint(jwkDoc)
@@ -226,7 +226,7 @@ func run() error {
 	decoder := jarm.Decoder(issuer, jwt.DefaultVerifier(func(context.Context) (jwk.Set, error) {
 		asKeys, _, errKeys := oidcClient.PublicKeys(ctx)
 		return asKeys, errKeys
-	}, []string{"ML-DSA-65"}))
+	}, []string{"ML-DSA-44-Ed25519"}))
 	jarmRes, err := decoder.Decode(ctx, cimddemo.AgentClientIdentifierURL, responseJWT)
 	if err != nil {
 		return fmt.Errorf("unable to verify JARM response: %w", err)
@@ -626,7 +626,7 @@ func invokeTool(ctx context.Context, accessToken, proof string) ([]byte, error) 
 // -----------------------------------------------------------------------------
 // Cryptography helpers
 
-// signedRequest builds the ML-DSA-65-signed request object (RFC 9101):
+// signedRequest builds the composite-signed request object (RFC 9101):
 // iss = the agent client id, aud = the issuer, exp/iat/nbf/jti mandatory,
 // the authorization request parameters as claims, and the DPoP key
 // thumbprint as dpop_jkt (RFC 9449 section 10 binding). The two
@@ -634,7 +634,7 @@ func invokeTool(ctx context.Context, accessToken, proof string) ([]byte, error) 
 // on the MCP server and the backend timestamp read the MCP server
 // re-delegates with — each exchange hop requests a subset of this set.
 func signedRequest(expectedIssuer, state, nonce, challenge, jkt string) (string, error) {
-	keySet, err := jwk.Parse([]byte(fmt.Sprintf(`{"alg":"ML-DSA-65","d":%q,"kid":%q,"kty":"AKP","pub":%q}`,
+	keySet, err := jwk.Parse([]byte(fmt.Sprintf(`{"alg":"ML-DSA-44-Ed25519","priv":%q,"kid":%q,"kty":"AKP","pub":%q}`,
 		base64.RawURLEncoding.EncodeToString(mustAgentSeed()), cimddemo.AgentClientIdentifierURL, cimddemo.AgentClientPubB64)))
 	if err != nil {
 		return "", fmt.Errorf("unable to decode agent key: %w", err)
@@ -658,7 +658,7 @@ func signedRequest(expectedIssuer, state, nonce, challenge, jkt string) (string,
 	}
 
 	encoder := jwsreq.AuthorizationRequestEncoderWithOptions(
-		jwt.RequestSigner("ML-DSA-65", keyProvider),
+		jwt.RequestSigner("ML-DSA-44-Ed25519", keyProvider),
 		envelope,
 	)
 	return encoder.Encode(context.Background(), &flowv1.AuthorizationRequest{

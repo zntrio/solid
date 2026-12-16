@@ -45,21 +45,22 @@ import (
 	"zntr.io/solid/sdk/jwk"
 	"zntr.io/solid/sdk/spiffe"
 	"zntr.io/solid/sdk/token/verifiable"
+	"zntr.io/solid/server/assembly"
+	"zntr.io/solid/server/assembly/features"
 	"zntr.io/solid/server/grpckit"
 	"zntr.io/solid/server/profile"
 	"zntr.io/solid/server/services/authorization"
 	"zntr.io/solid/server/services/clientregistration"
-	"zntr.io/solid/server/services/token"
 	"zntr.io/solid/server/storage/inmemory"
 )
 
 // es256Alg is the ECDSA P-256 signature algorithm accepted alongside the
-// post-quantum ML-DSA-65 (elliptic curves + PQ only, repo rule).
+// composite ML-DSA (elliptic curves + PQ only, repo rule).
 const es256Alg = "ES256"
 
 // clientAssertionAlgorithms is the elliptic-curve + post-quantum signing
 // allowlist for client-assertion verification.
-var clientAssertionAlgorithms = []string{es256Alg, jwk.MLDSA65}
+var clientAssertionAlgorithms = []string{es256Alg, jwk.MLDSA44Ed25519}
 
 // authDetailsType is the RFC 9396 authorization details type the example
 // backend registers and validates (payment initiation).
@@ -100,12 +101,44 @@ func main() {
 	accessTokens := verifiable.Token(verifiable.UUIDv7Source(), atKey)
 	refreshTokens := verifiable.Token(verifiable.UUIDv7Source(), rtKey)
 
-	// Services. Device and CIBA sessions are wired because the token
-	// service requires them, even though no proto RPC exposes those flows
-	// through this gRPC surface yet.
+	// Services. The AS issuer advertised by the backend is the public
+	// issuer of the presentation layer in front of it; the gRPC listen
+	// address is a separate, private surface. Device and CIBA sessions are
+	// wired because the token service requires them, even though no proto
+	// RPC exposes those flows through this gRPC surface yet.
+	issuer := exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080")
 	authz := authorization.New(clients, authRequests, authSessions, authorizationCodes, requestURIs,
 		authzdetails.NewStaticValidator(map[string]struct{}{authDetailsType: {}}))
-	tokenz := token.New(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+
+	// Assemble through the composition builder: declare the grants,
+	// inject the dependencies, resolve once.
+	cfg, err := assembly.NewAuthorizationServer(issuer,
+		assembly.WithClients(clients),
+		assembly.WithAuthorizationRequests(authRequests),
+		assembly.WithAuthorizationCodeSessions(authSessions),
+		assembly.WithDeviceCodeSessions(deviceSessions),
+		assembly.WithBackchannelSessions(backchannelSessions),
+		assembly.WithTokens(tokens),
+		assembly.WithResources(resources),
+		assembly.WithUserCodeAttempts(inmemory.UserCodeAttempts()),
+		assembly.WithAccessTokens(accessTokens),
+		assembly.WithRefreshTokens(refreshTokens),
+	).Enable(
+		features.AuthorizationCodeGrant(),
+		features.RefreshTokenGrant(),
+		features.ClientCredentialsGrant(),
+		features.DeviceCodeGrant(),
+		features.TokenExchangeGrant(),
+		features.JWTBearerGrant(),
+		features.CIBAGrant(),
+	).Build()
+	if err != nil {
+		log.Fatalf("unable to assemble authorization server: %v", err)
+	}
+	tokenz, err := features.TokenService(cfg)
+	if err != nil {
+		log.Fatalf("unable to materialize token service: %v", err)
+	}
 
 	// Dynamic client registration (RFC 7591) is operator-gated: deny by
 	// default, enable with SOLID_EXAMPLE_DCR_ENABLED=true. RFC 7592
@@ -114,11 +147,6 @@ func main() {
 	registrz := clientregistration.New(clients, tokens, func(context.Context, *clientv1.RegisterRequest) bool {
 		return exampleenv.Or("SOLID_EXAMPLE_DCR_ENABLED", "false") == "true"
 	})
-
-	// The AS issuer advertised by the backend is the public issuer of the
-	// presentation layer in front of it; the gRPC listen address is a
-	// separate, private surface.
-	issuer := exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080")
 
 	// SPIFFE trust bundles (draft-ietf-oauth-spiffe-client-auth-02
 	// section 6): the example.org trust domain keys are pre-configured

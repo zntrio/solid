@@ -44,7 +44,6 @@ import (
 	"zntr.io/solid/server/services/authorization"
 	"zntr.io/solid/server/services/backchannel"
 	"zntr.io/solid/server/services/device"
-	"zntr.io/solid/server/services/token"
 	"zntr.io/solid/server/storage/inmemory"
 )
 
@@ -127,7 +126,7 @@ func newHPKEHarness(t testing.TB) *hpkeHarness {
 	// Services
 	authz := authorization.New(clients, authRequests, authSessions, generator.DefaultAuthorizationCode(), generator.DefaultRequestURI(),
 		authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}))
-	tokenz := token.New(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+	tokenz := newAllGrantsService(t, fullDeps(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources))
 	backchannelz := backchannel.New(clients, backchannelSessions, generator.DefaultAuthReqID(), backchannel.LoginHintResolver(), authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}), []string{"ES256"})
 	devicez := device.New(clients, deviceSessions, generator.DefaultDeviceCode(), generator.DefaultDeviceUserCode(), userCodeAttempts, authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}))
 	clientAuth := clientauthentication.PrivateKeyJWT(clients, proofs, testIssuer, []string{"ES256"})

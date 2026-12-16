@@ -62,7 +62,7 @@ func (s *service) Revoke(ctx context.Context, req *tokenv1.RevokeRequest) (*toke
 	}
 
 	// Retrieve client information
-	_, err = s.clients.Get(ctx, req.Client.ClientId)
+	_, err = s.deps.Clients.Get(ctx, req.Client.ClientId)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -73,7 +73,7 @@ func (s *service) Revoke(ctx context.Context, req *tokenv1.RevokeRequest) (*toke
 	}
 
 	// Retrieve token by value
-	t, err := s.tokens.GetByValue(ctx, req.Issuer, req.Token)
+	t, err := s.deps.Tokens.GetByValue(ctx, req.Issuer, req.Token)
 	if err != nil {
 		// RFC 7009 section 2.2: unknown tokens are revoked silently; the
 		// endpoint responds as if the client had submitted an invalid token.
@@ -93,7 +93,7 @@ func (s *service) Revoke(ctx context.Context, req *tokenv1.RevokeRequest) (*toke
 	}
 
 	// Update token status
-	if err := s.tokens.Revoke(ctx, req.Issuer, t.TokenId); err != nil {
+	if err := s.deps.Tokens.Revoke(ctx, req.Issuer, t.TokenId); err != nil {
 		return res, fmt.Errorf("unable to revoke token: %w", err)
 	}
 
@@ -102,7 +102,7 @@ func (s *service) Revoke(ctx context.Context, req *tokenv1.RevokeRequest) (*toke
 	// cascade happens after the refresh token itself is revoked so a
 	// partial failure leaves the presented token revoked.
 	if t.TokenType == tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN && t.Metadata != nil && t.Metadata.GrantId != "" {
-		if err := s.revokeGrantFamily(ctx, req.Issuer, t.Metadata.GrantId); err != nil {
+		if err := revokeGrantFamily(ctx, s.deps.Tokens, req.Issuer, t.Metadata.GrantId); err != nil {
 			res.Error = rfcerrors.ServerError().Build()
 			return res, fmt.Errorf("unable to revoke grant family: %w", err)
 		}

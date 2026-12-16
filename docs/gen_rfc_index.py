@@ -73,6 +73,16 @@ for f in sorted(DOCS.glob("*.txt")):
             "authors": ["G. Fernandez", "F. Walter", "A. Nennker", "D. Tonge", "B. Campbell"],
             "source": f"https://openid.net/specs/{name}",
         })
+    elif name == "openid-federation-1_0.txt":
+        rec.update({
+            "type": "openid",
+            "name": "openid-federation-1_0",
+            "title": "OpenID Federation 1.0",
+            "status": "Final",
+            "date": "2026-02-17",
+            "authors": ["R. Hedberg, Ed.", "M. B. Jones", "A. Å. Solberg", "J. Bradley", "G. De Marco", "V. Dzhuvinov"],
+            "source": f"https://openid.net/specs/{name}",
+        })
 
     try:
         rec["synced"] = (get(rec["source"]) == raw)

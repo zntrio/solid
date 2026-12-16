@@ -28,8 +28,10 @@ import (
 	flowv1 "zntr.io/solid/api/oidc/flow/v1"
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
+	"zntr.io/solid/sdk/idjag"
 	random "zntr.io/solid/sdk/random"
 	"zntr.io/solid/sdk/rfcerrors"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 )
@@ -44,7 +46,66 @@ import (
 // authorization history to the Resource Server).
 const maxActChainDepth = 3
 
-func (s *service) tokenExchange(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+// TokenExchangeGrant builds the RFC 8693 token-exchange grant handler from
+// the shared Deps. It reads only its own dependency subset — the token
+// store, the resource registry, the access-token generator, and the
+// optional delegation / ID-JAG / ID-token surfaces (each fail closed when
+// unwired) — and validates the required ones at construction so a
+// miswired assembly fails fast.
+func TokenExchangeGrant(deps *Deps) Grant {
+	return Grant{
+		GrantType: oidc.GrantTypeTokenExchange,
+		Validate: func() error {
+			var missing []string
+			if isNil(deps.Tokens) {
+				missing = append(missing, "Tokens")
+			}
+			if isNil(deps.Resources) {
+				missing = append(missing, "Resources")
+			}
+			if isNil(deps.AccessTokenGen) {
+				missing = append(missing, "AccessTokenGen")
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing dependencies: %v", missing)
+			}
+			// Optional dep surfaces (DelegationPolicy, ID-JAG trio,
+			// IDTokenGen) are intentionally not required here: the
+			// sub-paths that consume them fail closed per their
+			// existing nil-check semantics.
+			return nil
+		},
+		Handle: func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+			return (&tokenExchangeGrantHandler{
+				tokens:                deps.Tokens,
+				resources:             deps.Resources,
+				accessTokenGen:        deps.AccessTokenGen,
+				delegationPolicy:      deps.DelegationPolicy,
+				idjagSigner:           deps.IDJAGSigner,
+				idjagAudienceResolver: deps.IDJAGAudienceResolver,
+				idjagSubjectResolver:  deps.IDJAGSubjectResolver,
+				idTokenGen:            deps.IDTokenGen,
+			}).handle(ctx, client, req)
+		},
+	}
+}
+
+// tokenExchangeGrantHandler closes over only the token_exchange grant's
+// deps. The ID-JAG and id_token sub-paths are methods on this same
+// handler: they share the tokens store and the ID-JAG / ID-token
+// surfaces of the exchange family.
+type tokenExchangeGrantHandler struct {
+	tokens                storage.Token
+	resources             storage.ResourceReader
+	accessTokenGen        sdktoken.Generator
+	delegationPolicy      DelegationPolicy
+	idjagSigner           idjag.Signer
+	idjagAudienceResolver IDJAGAudienceResolver
+	idjagSubjectResolver  IDJAGSubjectResolver
+	idTokenGen            sdktoken.Generator
+}
+
+func (h *tokenExchangeGrantHandler) handle(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 
 	// Shared grant validation: nullity, issuer syntax, grant capability.
@@ -78,11 +139,22 @@ func (s *service) tokenExchange(ctx context.Context, client *clientv1.Client, re
 	}
 
 	// Dispatch according to subject_token_type and requested_token_type.
-	requestedIDJAG := grant.RequestedTokenType != nil && *grant.RequestedTokenType == oidc.IDJAGTokenType
-	if requestedIDJAG {
+	requestedType := ""
+	if grant.RequestedTokenType != nil {
+		requestedType = *grant.RequestedTokenType
+	}
+	if requestedType == oidc.IDJAGTokenType {
 		// draft-ietf-oauth-identity-assertion-authz-grant-04 section 4.3.
-		if errIDJAG := s.tokenExchangeIDJAG(ctx, client, req, res); errIDJAG != nil {
+		if errIDJAG := h.tokenExchangeIDJAG(ctx, client, req, res); errIDJAG != nil {
 			return res, fmt.Errorf("unable to process ID-JAG token exchange: %w", errIDJAG)
+		}
+		return res, nil
+	}
+	if requestedType == oidc.TokenExchangeIDTokenType {
+		// RFC 8693 section 3: the ID Token type identifier (OpenID.Core
+		// section 2), minted by this IdP for the requesting client.
+		if errIDT := h.tokenExchangeIDToken(ctx, client, req, res); errIDT != nil {
+			return res, fmt.Errorf("unable to process ID-token exchange: %w", errIDT)
 		}
 		return res, nil
 	}
@@ -90,7 +162,7 @@ func (s *service) tokenExchange(ctx context.Context, client *clientv1.Client, re
 	// Dispatch according to subject_token_type.
 	switch grant.SubjectTokenType {
 	case oidc.TokenExchangeAccessTokenType:
-		err = s.tokenExchangeAccessToken(ctx, client, req, res)
+		err = h.tokenExchangeAccessToken(ctx, client, req, res)
 	default:
 		res.Error = rfcerrors.InvalidRequest().Build()
 		return res, fmt.Errorf("this subject_token_type is invalid or not supported")
@@ -105,7 +177,7 @@ func (s *service) tokenExchange(ctx context.Context, client *clientv1.Client, re
 }
 
 //nolint:gocyclo,funlen // linear RFC-ordered validation chain; each guard is a protocol requirement
-func (s *service) tokenExchangeAccessToken(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, res *flowv1.TokenResponse) error {
+func (h *tokenExchangeGrantHandler) tokenExchangeAccessToken(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, res *flowv1.TokenResponse) error {
 	// Check parameters
 	if res == nil {
 		return fmt.Errorf("unable to process with nil result")
@@ -125,7 +197,7 @@ func (s *service) tokenExchangeAccessToken(ctx context.Context, client *clientv1
 	}
 
 	// Check given token
-	st, err := s.tokens.GetByValue(ctx, req.Issuer, grant.SubjectToken)
+	st, err := h.tokens.GetByValue(ctx, req.Issuer, grant.SubjectToken)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -160,7 +232,7 @@ func (s *service) tokenExchangeAccessToken(ctx context.Context, client *clientv1
 	// valid access token issued by this authorization server.
 	var actor *tokenv1.Token
 	if grant.ActorToken != nil && *grant.ActorToken != "" {
-		actor, err = s.tokens.GetByValue(ctx, req.Issuer, *grant.ActorToken)
+		actor, err = h.tokens.GetByValue(ctx, req.Issuer, *grant.ActorToken)
 		if err != nil || actor == nil || actor.Status != tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE ||
 			actor.TokenType != tokenv1.TokenType_TOKEN_TYPE_ACCESS_TOKEN || actor.Metadata == nil {
 			res.Error = rfcerrors.InvalidRequest().Build()
@@ -324,7 +396,7 @@ func (s *service) tokenExchangeAccessToken(ctx context.Context, client *clientv1
 		return fmt.Errorf("audience '%s' exceeds the subject token's audience '%s' (retargeting requires a delegated actor token)", *req.Audience, st.Metadata.Audience)
 	}
 	if req.Audience != nil {
-		aud, errAud := s.resources.GetByURI(ctx, *req.Audience)
+		aud, errAud := h.resources.GetByURI(ctx, *req.Audience)
 		if errors.Is(errAud, storage.ErrNotFound) {
 			res.Error = rfcerrors.InvalidTarget().Build()
 			return fmt.Errorf("audience '%s' not found", *req.Audience)
@@ -343,8 +415,8 @@ func (s *service) tokenExchangeAccessToken(ctx context.Context, client *clientv1
 	// re-delegator client IDs, enabling the next hop's authorized key
 	// re-binding. Fail closed: a policy error mints no token. No policy
 	// wired → no may_act → re-delegation is impossible anywhere.
-	if s.delegationPolicy != nil && req.Audience != nil {
-		allowed, errPolicy := s.delegationPolicy.MayRedelegate(ctx, *req.Audience)
+	if h.delegationPolicy != nil && req.Audience != nil {
+		allowed, errPolicy := h.delegationPolicy.MayRedelegate(ctx, *req.Audience)
 		if errPolicy != nil {
 			res.Error = rfcerrors.InvalidTarget().Build()
 			return fmt.Errorf("delegation policy error for audience '%s': %w", *req.Audience, errPolicy)
@@ -371,7 +443,7 @@ func (s *service) tokenExchangeAccessToken(ctx context.Context, client *clientv1
 	}
 
 	// Generate an access token
-	at.Value, err = s.accessTokenGen.Generate(ctx, at)
+	at.Value, err = h.accessTokenGen.Generate(ctx, at)
 	if err != nil {
 		return fmt.Errorf("unable to generate an accessToken: %w", err)
 	}
@@ -382,7 +454,7 @@ func (s *service) tokenExchangeAccessToken(ctx context.Context, client *clientv1
 	}
 
 	// Store the token spec
-	if err := s.tokens.Create(ctx, req.Issuer, at); err != nil {
+	if err := h.tokens.Create(ctx, req.Issuer, at); err != nil {
 		return fmt.Errorf("unable to register access token spec in token storage: %w", err)
 	}
 

@@ -43,27 +43,30 @@ import (
 	"zntr.io/solid/sdk/token/hpke"
 	"zntr.io/solid/sdk/token/jwt"
 	tokensd "zntr.io/solid/sdk/token/sd"
+	"zntr.io/solid/server/assembly"
+	"zntr.io/solid/server/assembly/features"
+	"zntr.io/solid/server/assembly/httpderive"
+	"zntr.io/solid/server/assembly/metadata"
 	"zntr.io/solid/server/httpkit"
 	"zntr.io/solid/server/profile"
 	"zntr.io/solid/server/services/authorization"
 	"zntr.io/solid/server/services/backchannel"
 	"zntr.io/solid/server/services/device"
-	"zntr.io/solid/server/services/token"
 	"zntr.io/solid/server/storage/inmemory"
 )
 
 // es256Alg is the ECDSA P-256 signature algorithm accepted alongside the
-// post-quantum ML-DSA-65 (elliptic curves + PQ only, repo rule).
+// composite ML-DSA (elliptic curves + PQ only, repo rule).
 const es256Alg = "ES256"
 
 // clientAssertionAlgorithms is the elliptic-curve + post-quantum signing
 // allowlist shared by every assertion-verification surface (client
 // authentication, backchannel requests, DPoP proofs).
-var clientAssertionAlgorithms = []string{es256Alg, jwk.MLDSA65}
+var clientAssertionAlgorithms = []string{es256Alg, jwk.MLDSA44Ed25519}
 
 // requestObjectAlgorithms is the request-object verifier allowlist: the
-// reference posture accepts the post-quantum ML-DSA-65 only.
-var requestObjectAlgorithms = []string{jwk.MLDSA65}
+// reference posture accepts the composite ML-DSA only.
+var requestObjectAlgorithms = []string{jwk.MLDSA44Ed25519}
 
 // authDetailsTypes are the RFC 9396 authorization details types the example
 // AS registers and validates: payment initiation, and the MCP tool grant
@@ -140,7 +143,7 @@ func main() {
 	backchannelSessions := inmemory.BackchannelAuthenticationSessions(storageKey)
 	// Token generators: HPKE-encrypted JWTs
 	// (draft-ietf-jose-hpke-encrypt-22 Integrated Encryption, HPKE-7) over
-	// the ES256/ML-DSA-65 signed inner tokens — sign-then-encrypt.
+	// the ES256/composite signed inner tokens — sign-then-encrypt.
 	atSerializer := sdktoken.Encryption(
 		jwt.AccessTokenSigner(defaultSigningAlgorithm, keyProvider()),
 		hpke.Encrypter(defaultEncryptionAlgorithm, encryptionKeyProvider()),
@@ -176,16 +179,49 @@ func main() {
 	// Cross-App Access (ID-JAG) roles: static trust configuration from
 	// SOLID_EXAMPLE_XAA_CONFIG; absent configuration disables both roles.
 	issuer := exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080")
-	xaaOpts := mustXAAOptions(issuer)
-	tokenz := token.NewWithOptions(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources, append(xaaOpts,
+	// Grant-specific session stores. The user-code throttle backs the
+	// device_code grant (RFC 8628 section 5.1) and the device service.
+	userCodeAttempts := inmemory.UserCodeAttempts()
+
+	// Assemble the authorization server through the composition builder:
+	// declare the grants, inject the dependencies, resolve once. The XAA
+	// trust configuration fills the optional ID-JAG dependency slots.
+	assembler := assembly.NewAuthorizationServer(issuer,
+		assembly.WithClients(clients),
+		assembly.WithAuthorizationRequests(authRequests),
+		assembly.WithAuthorizationCodeSessions(authSessions),
+		assembly.WithDeviceCodeSessions(deviceSessions),
+		assembly.WithBackchannelSessions(backchannelSessions),
+		assembly.WithTokens(tokens),
+		assembly.WithResources(resources),
+		assembly.WithDPoPProofs(proofs),
+		assembly.WithUserCodeAttempts(userCodeAttempts),
+		assembly.WithAccessTokens(accessTokens),
+		assembly.WithRefreshTokens(refreshTokens),
 		// RFC 8693 may_act delegation posture for the demo topology: the
 		// MCP server may re-delegate user tokens minted for it
 		// (examples/mcpserver → examples/resourceserver second hop).
-		token.WithDelegationPolicy(staticDelegationPolicy{
+		assembly.WithDelegationPolicy(staticDelegationPolicy{
 			"http://127.0.0.1:8090": {cimddemo.McpServerClientIdentifierURL},
 		}),
-		token.WithIDTokenGenerator(idTokens))...)
-	devicez := device.New(clients, deviceSessions, deviceCodes, deviceUserCodes, inmemory.UserCodeAttempts(), authDetailsValidator)
+		// D-12.1: the opt-in SD id_token generator (openid scope).
+		assembly.WithIDTokenGen(idTokens),
+	).Enable(
+		features.AuthorizationCodeGrant(),
+		features.RefreshTokenGrant(),
+		features.ClientCredentialsGrant(),
+		features.DeviceCodeGrant(),
+		features.TokenExchangeGrant(),
+		features.JWTBearerGrant(),
+		features.CIBAGrant(),
+	)
+	mustXAAOptions(assembler, issuer)
+	cfg, err := assembler.Build()
+	if err != nil {
+		log.Fatalf("unable to assemble authorization server: %v", err)
+	}
+
+	devicez := device.New(clients, deviceSessions, deviceCodes, deviceUserCodes, userCodeAttempts, authDetailsValidator)
 	backchannelz := backchannel.New(clients, backchannelSessions, authReqIDs, backchannel.LoginHintResolver(), authDetailsValidator, clientAssertionAlgorithms)
 
 	// SPIFFE trust bundles (draft-ietf-oauth-spiffe-client-auth-02 section 6):
@@ -209,7 +245,6 @@ func main() {
 	// token-endpoint auth methods); other clients fall back to their
 	// registration metadata.
 	profiles := profile.Strict()
-	secHeaders := httpkit.SecurityHeaders()
 	basicAuth := httpkit.BasicAuthentication(func(u, p string) (string, *httpkit.AuthenticationEvent, bool) {
 		// Demo credentials for the resource-owner login surface.
 		if u == "hello" && p == "world" {
@@ -232,25 +267,42 @@ func main() {
 	// They are NOT verified against the AS key set (which would reject
 	// every conforming client); the AS algorithms allowlist still applies.
 	dpopVerifier := dpop.DefaultVerifier(proofs, jwt.EmbeddedKeyVerifier(clientAssertionAlgorithms))
-	jarmEncoder := jarm.Encoder(jwt.JARMSigner(jwk.MLDSA65, keys))
+	jarmEncoder := jarm.Encoder(jwt.JARMSigner(jwk.MLDSA44Ed25519, keys))
 	pairwiseEncoder := pairwise.Hash(examplePairwiseSalt())
 
-	// Create router
-	md := metadataDocument(issuer)
-	http.Handle("/.well-known/oauth-authorization-server", httpkit.Metadata(md, jwt.ServerMetadata(jwk.MLDSA65, keys)))
-	http.Handle("/.well-known/openid-configuration", httpkit.Metadata(md, jwt.ServerMetadata(jwk.MLDSA65, keys)))
+	// Create router: the discovery document and the route table are both
+	// DERIVED from the assembly configuration — the advertised metadata
+	// cannot drift from the mounted endpoints.
+	md := metadata.Derive(cfg, metadata.Overrides{
+		// Operator intent, not wiring-derivable: the authorization-details
+		// types this AS registers and validates (payment initiation, and
+		// the MCP tool grant consumed by the agent demos).
+		AuthorizationDetailsTypes: authDetailsTypes,
+	})
+	http.Handle("/.well-known/oauth-authorization-server", httpkit.Metadata(md, jwt.ServerMetadata(jwk.MLDSA44Ed25519, keys)))
+	http.Handle("/.well-known/openid-configuration", httpkit.Metadata(md, jwt.ServerMetadata(jwk.MLDSA44Ed25519, keys)))
 	http.Handle("/keys", httpkit.JWKS(keySet))
 	http.Handle("/spiffe/bundle.json", httpkit.SpiffeBundle(spiffeBundleSet))
-	realm := httpkit.WithErrorIssuer(issuer)
-	http.Handle("/par", httpkit.Adapt(httpkit.PushedAuthorizationRequest(issuer, authz, dpopVerifier, requestObjectAlgorithms, profiles), clientAuth, realm))
-	http.Handle("/authorize", httpkit.Adapt(httpkit.Authorization(issuer, authz, clients, jarmEncoder, pairwiseEncoder, requestObjectAlgorithms, profiles), secHeaders, basicAuth, realm))
-	http.Handle("/token", httpkit.Adapt(httpkit.Token(issuer, tokenz, dpopVerifier, profiles), clientAuth, realm))
-	http.Handle("/token/introspect", httpkit.Adapt(httpkit.TokenIntrospection(issuer, tokenz), clientAuth, realm))
-	http.Handle("/token/revoke", httpkit.Adapt(httpkit.TokenRevocation(issuer, tokenz), clientAuth, realm))
-	http.Handle("/device/authorize", httpkit.Adapt(httpkit.DeviceAuthorization(issuer, devicez, fmt.Sprintf("%s/device", issuer)), clientAuth, realm))
-	http.Handle("/device", httpkit.Adapt(httpkit.Device(issuer, devicez), secHeaders, basicAuth, realm))
-	http.Handle("/bc-authorize", httpkit.Adapt(httpkit.BackchannelAuthorization(issuer, backchannelz), clientAuth, realm))
-	http.Handle("/backchannel", httpkit.Adapt(httpkit.BackchannelValidation(issuer, backchannelz), secHeaders, basicAuth, realm))
+
+	// Protocol routes: derived from the enabled features. The middleware
+	// chain (client authentication on client-facing surfaces; security
+	// headers + the demo Basic login on user-facing surfaces; the error
+	// realm) is assembled inside httpderive exactly as this example
+	// hand-wired it before.
+	if err := httpderive.Routes(cfg, httpderive.Deps{
+		Authorization:           authz,
+		Device:                  devicez,
+		Backchannel:             backchannelz,
+		ClientAuth:              clientAuth,
+		Login:                   basicAuth,
+		DPoPVerifier:            dpopVerifier,
+		Profiles:                profiles,
+		JARMEncoder:             jarmEncoder,
+		PairwiseEncoder:         pairwiseEncoder,
+		RequestObjectAlgorithms: requestObjectAlgorithms,
+	}, http.DefaultServeMux); err != nil {
+		log.Fatalf("unable to derive HTTP routes: %v", err)
+	}
 
 	listenAddr := os.Getenv("SOLID_EXAMPLE_LISTEN_ADDR")
 	if listenAddr == "" {

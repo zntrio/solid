@@ -1651,14 +1651,14 @@ func Test_service_authorizationCode(t *testing.T) {
 				tt.prepare(sessions, tokens, resources, accessTokens, refreshTokens)
 			}
 
-			s := &service{
+			h := &authorizationCodeGrantHandler{
 				authorizationCodeSessions: sessions,
 				accessTokenGen:            accessTokens,
 				refreshTokenGen:           refreshTokens,
 				tokens:                    tokens,
 				resources:                 resources,
 			}
-			got, err := s.authorizationCode(tt.args.ctx, tt.args.client, tt.args.req)
+			got, err := h.handle(tt.args.ctx, tt.args.client, tt.args.req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("service.authorizationCode() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -1670,10 +1670,10 @@ func Test_service_authorizationCode(t *testing.T) {
 	}
 }
 
-// newAuthorizationCodeService assembles a service with the shared
-// authorization-code redemption fixture (mock storage + generators) and
-// the given ID-token generator wiring (nil = default posture).
-func newAuthorizationCodeService(t *testing.T, ctrl *gomock.Controller, idTokenGen *tokenmock.MockGenerator) (*service, *flowv1.TokenRequest, *clientv1.Client) {
+// newAuthorizationCodeService assembles the authorization-code grant
+// handler with the shared redemption fixture (mock storage + generators)
+// and the given ID-token generator wiring (nil = default posture).
+func newAuthorizationCodeService(t *testing.T, ctrl *gomock.Controller, idTokenGen *tokenmock.MockGenerator) (*authorizationCodeGrantHandler, *flowv1.TokenRequest, *clientv1.Client) {
 	t.Helper()
 
 	sessions := storagemock.NewMockAuthorizationCodeSession(ctrl)
@@ -1738,7 +1738,7 @@ func newAuthorizationCodeService(t *testing.T, ctrl *gomock.Controller, idTokenG
 		TokenConfirmation: &tokenv1.TokenConfirmation{Jkt: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
 	}
 
-	s := &service{
+	h := &authorizationCodeGrantHandler{
 		authorizationCodeSessions: sessions,
 		accessTokenGen:            accessTokens,
 		refreshTokenGen:           refreshTokens,
@@ -1746,9 +1746,9 @@ func newAuthorizationCodeService(t *testing.T, ctrl *gomock.Controller, idTokenG
 		resources:                 resources,
 	}
 	if idTokenGen != nil {
-		s.idTokenGen = idTokenGen
+		h.idTokenGen = idTokenGen
 	}
-	return s, req, client
+	return h, req, client
 }
 
 // Test_service_authorizationCode_idtoken pins the D-12.1 opt-in id_token
@@ -1765,8 +1765,8 @@ func Test_service_authorizationCode_idtoken(t *testing.T) {
 			return "eyJhbGciOiJFUzI1NiIsInR5cCI6ImlkK2p3dCJ9.e30.signature", nil
 		})
 
-		s, req, client := newAuthorizationCodeService(t, ctrl, idGen)
-		res, err := s.authorizationCode(context.Background(), client, req)
+		h, req, client := newAuthorizationCodeService(t, ctrl, idGen)
+		res, err := h.handle(context.Background(), client, req)
 		if err != nil {
 			t.Fatal("unexpected error:", err)
 		}
@@ -1800,8 +1800,8 @@ func Test_service_authorizationCode_idtoken(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		s, req, client := newAuthorizationCodeService(t, ctrl, nil)
-		res, err := s.authorizationCode(context.Background(), client, req)
+		h, req, client := newAuthorizationCodeService(t, ctrl, nil)
+		res, err := h.handle(context.Background(), client, req)
 		if err != nil {
 			t.Fatal("unexpected error:", err)
 		}
@@ -1817,8 +1817,8 @@ func Test_service_authorizationCode_idtoken(t *testing.T) {
 		idGen := tokenmock.NewMockGenerator(ctrl)
 		idGen.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("", fmt.Errorf("foo"))
 
-		s, req, client := newAuthorizationCodeService(t, ctrl, idGen)
-		res, err := s.authorizationCode(context.Background(), client, req)
+		h, req, client := newAuthorizationCodeService(t, ctrl, idGen)
+		res, err := h.handle(context.Background(), client, req)
 		if err == nil {
 			t.Fatal("expected an error")
 		}

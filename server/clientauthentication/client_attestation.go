@@ -366,13 +366,16 @@ func (p *clientAttestationAuthentication) validateClientAttestation(ctx context.
 
 	// Private-material rejection (draft section 7.1, rule 5): the cnf key
 	// MUST NOT carry private key material. Inspect the raw JWK members
-	// before parsing (covers EC/OKP/RSA "d"), then the parsed AKP private
-	// key wrapping.
+	// before parsing (covers EC/OKP/RSA "d" and AKP "priv"), then the
+	// parsed composite private key wrapping.
 	var cnfMembers map[string]json.RawMessage
 	if err = json.Unmarshal(claims.Confirmation.JWK, &cnfMembers); err != nil {
 		return nil, "", fmt.Errorf("attestation cnf.jwk is invalid: %w", err)
 	}
 	if _, hasPrivate := cnfMembers["d"]; hasPrivate {
+		return nil, "", fmt.Errorf("attestation cnf.jwk carries private key material")
+	}
+	if _, hasPrivate := cnfMembers["priv"]; hasPrivate {
 		return nil, "", fmt.Errorf("attestation cnf.jwk carries private key material")
 	}
 	cnfSet, err := jwk.Parse(claims.Confirmation.JWK)
@@ -383,7 +386,7 @@ func (p *clientAttestationAuthentication) validateClientAttestation(ctx context.
 	if !ok {
 		return nil, "", fmt.Errorf("attestation cnf.jwk is empty")
 	}
-	if mk, isMLDSA := clientPublicKey.(*jwk.MLDSAKey); isMLDSA && mk.PrivateKey() != nil {
+	if ck, isComposite := clientPublicKey.(*jwk.CompositeKey); isComposite && ck.PrivateKey() != nil {
 		return nil, "", fmt.Errorf("attestation cnf.jwk carries private key material")
 	}
 
@@ -392,14 +395,15 @@ func (p *clientAttestationAuthentication) validateClientAttestation(ctx context.
 }
 
 // materializeVerificationKey resolves the raw Go public key suitable for
-// golang-jwt verification from a jwk.Key, unwrapping AKP (ML-DSA) keys that
-// jwx cannot export.
+// golang-jwt verification from a jwk.Key, unwrapping composite AKP keys
+// that jwx cannot export.
 func materializeVerificationKey(k jwk.Key) (any, error) {
-	if mk, ok := k.(*jwk.MLDSAKey); ok {
-		if mk.MLDSPublicKey() == nil {
-			return nil, fmt.Errorf("ML-DSA key has no public key material")
+	if ck, ok := k.(*jwk.CompositeKey); ok {
+		pub := ck.CompositePublicKey()
+		if pub == nil {
+			return nil, fmt.Errorf("composite key has no public key material")
 		}
-		return mk.MLDSPublicKey(), nil
+		return pub, nil
 	}
 	var raw any
 	if err := jwxjwk.Export(k, &raw); err != nil {

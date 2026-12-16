@@ -30,12 +30,54 @@ import (
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
 	"zntr.io/solid/sdk/rfcerrors"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 )
 
+// RefreshTokenGrant builds the RFC 9700 refresh-token grant handler from
+// the shared Deps. It reads only its own dependency subset — the token
+// store backing atomic consumption and grant-family revocation, plus the
+// access- and refresh-token generators — and validates them at
+// construction so a miswired assembly fails fast.
+func RefreshTokenGrant(deps *Deps) Grant {
+	return Grant{
+		GrantType: oidc.GrantTypeRefreshToken,
+		Validate: func() error {
+			var missing []string
+			if isNil(deps.AccessTokenGen) {
+				missing = append(missing, "AccessTokenGen")
+			}
+			if isNil(deps.RefreshTokenGen) {
+				missing = append(missing, "RefreshTokenGen")
+			}
+			if isNil(deps.Tokens) {
+				missing = append(missing, "Tokens")
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing dependencies: %v", missing)
+			}
+			return nil
+		},
+		Handle: func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+			return refreshTokenGrantHandler{
+				accessTokenGen:  deps.AccessTokenGen,
+				refreshTokenGen: deps.RefreshTokenGen,
+				tokens:          deps.Tokens,
+			}.handle(ctx, client, req)
+		},
+	}
+}
+
+// refreshTokenGrantHandler closes over only the refresh_token grant's deps.
+type refreshTokenGrantHandler struct {
+	accessTokenGen  sdktoken.Generator
+	refreshTokenGen sdktoken.Generator
+	tokens          storage.Token
+}
+
 //nolint:gocyclo,funlen // linear RFC-ordered validation chain; each guard is a protocol requirement
-func (s *service) refreshToken(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+func (h refreshTokenGrantHandler) handle(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 	grant := req.GetRefreshToken()
 
@@ -66,7 +108,7 @@ func (s *service) refreshToken(ctx context.Context, client *clientv1.Client, req
 	// Concurrent presentations of the same token cannot both win the
 	// rotation; the loser observes CONSUMED and is treated as a replay,
 	// cascading grant-family revocation exactly like the sequential case.
-	rt, err := s.tokens.ConsumeIfActive(ctx, req.Issuer, grant.RefreshToken)
+	rt, err := h.tokens.ConsumeIfActive(ctx, req.Issuer, grant.RefreshToken)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -84,7 +126,7 @@ func (s *service) refreshToken(ctx context.Context, client *clientv1.Client, req
 		// rotation race or sequential replay of a rotated token) and REVOKED
 		// both trigger the theft signal.
 		if rt.Status != tokenv1.TokenStatus_TOKEN_STATUS_EXPIRED && rt.Metadata != nil && rt.Metadata.GrantId != "" {
-			if errRevoke := s.revokeGrantFamily(ctx, req.Issuer, rt.Metadata.GrantId); errRevoke != nil {
+			if errRevoke := revokeGrantFamily(ctx, h.tokens, req.Issuer, rt.Metadata.GrantId); errRevoke != nil {
 				res.Error = rfcerrors.ServerError().Build()
 				return res, fmt.Errorf("unable to revoke grant family after refresh token replay: %w", errRevoke)
 			}
@@ -211,7 +253,7 @@ func (s *service) refreshToken(ctx context.Context, client *clientv1.Client, req
 	if req.Scope != nil && *req.Scope != "" {
 		narrowedMeta.Scope = *req.Scope
 	}
-	at, err := s.generateAccessToken(ctx, client, narrowedMeta, rt.Confirmation)
+	at, err := mintAccessToken(ctx, h.accessTokenGen, h.tokens, client, narrowedMeta, rt.Confirmation)
 	if err != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to generate access token: %w", err)
@@ -219,7 +261,7 @@ func (s *service) refreshToken(ctx context.Context, client *clientv1.Client, req
 
 	// Always rotate the refresh token on use: mint a new one and revoke the
 	// presented one (RFC 9700 section 4.14.2 refresh token rotation).
-	newRt, errRt := s.generateRefreshToken(ctx, client, narrowedMeta, at.Confirmation, rt.Metadata.ExpiresAt)
+	newRt, errRt := mintRefreshToken(ctx, h.refreshTokenGen, h.tokens, client, narrowedMeta, at.Confirmation, rt.Metadata.ExpiresAt)
 	if errRt != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to generate refresh token: %w", errRt)
@@ -245,9 +287,9 @@ func (s *service) refreshToken(ctx context.Context, client *clientv1.Client, req
 
 // revokeGrantFamily revokes every known token sharing a grant id
 // (RFC 9700 section 4.14.2).
-func (s *service) revokeGrantFamily(ctx context.Context, issuer, grantID string) error {
-	for _, t := range s.tokens.GetByGrantID(ctx, issuer, grantID) {
-		if err := s.tokens.Revoke(ctx, issuer, t.TokenId); err != nil && !errors.Is(err, storage.ErrNotFound) {
+func revokeGrantFamily(ctx context.Context, tokens storage.Token, issuer, grantID string) error {
+	for _, t := range tokens.GetByGrantID(ctx, issuer, grantID) {
+		if err := tokens.Revoke(ctx, issuer, t.TokenId); err != nil && !errors.Is(err, storage.ErrNotFound) {
 			return fmt.Errorf("unable to revoke token: %w", err)
 		}
 	}

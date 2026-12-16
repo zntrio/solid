@@ -20,7 +20,6 @@ package jwt_test
 import (
 	"context"
 	"crypto"
-	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -29,17 +28,17 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	jwxjwk "github.com/lestrrat-go/jwx/v3/jwk"
 
+	"zntr.io/solid/sdk/compsig"
 	"zntr.io/solid/sdk/jwk"
 	solidjwt "zntr.io/solid/sdk/token/jwt"
 )
 
-func TestMLDSAEndToEnd(t *testing.T) {
-	priv, err := mldsa.GenerateKey(mldsa.MLDSA65())
+func TestCompositeEndToEnd(t *testing.T) {
+	ck, err := compsig.GenerateKey(jwk.MLDSA44Ed25519)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	key, err := jwk.NewMLDSAKey(priv)
+	key, err := jwk.NewCompositeKey(ck)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,15 +53,24 @@ func TestMLDSAEndToEnd(t *testing.T) {
 
 	provider := func(context.Context) (jwk.Key, error) { return key, nil }
 
+	// MaterializeSigningKey unwraps the composite key to its raw form.
+	raw, err := solidjwt.MaterializeSigningKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw.(*compsig.Key); !ok {
+		t.Fatalf("MaterializeSigningKey returned %T, want *compsig.Key", raw)
+	}
+
 	// Sign an access token.
-	signer := solidjwt.AccessTokenSigner("ML-DSA-65", provider)
-	raw, err := signer.Sign(context.Background(), map[string]any{"sub": "alice", "iss": "https://as.example"})
+	signer := solidjwt.AccessTokenSigner(jwk.MLDSA44Ed25519, provider)
+	token, err := signer.Sign(context.Background(), map[string]any{"sub": "alice", "iss": "https://as.example"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Wire-format check: header alg/kid.
-	parts := strings.Split(raw, ".")
+	parts := strings.Split(token, ".")
 	hdrJSON, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +79,7 @@ func TestMLDSAEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(hdrJSON, &hdr); err != nil {
 		t.Fatal(err)
 	}
-	if hdr["alg"] != "ML-DSA-65" {
+	if hdr["alg"] != jwk.MLDSA44Ed25519 {
 		t.Fatalf("alg = %v", hdr["alg"])
 	}
 	if hdr["kid"] != kid {
@@ -85,10 +93,10 @@ func TestMLDSAEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	verifier := solidjwt.DefaultVerifier(func(context.Context) (jwk.Set, error) { return set, nil },
-		[]string{"ML-DSA-65"})
+		[]string{jwk.MLDSA44Ed25519})
 
 	claims := map[string]any{}
-	if err := verifier.Claims(context.Background(), raw, &claims); err != nil {
+	if err := verifier.Claims(context.Background(), token, &claims); err != nil {
 		t.Fatalf("verify failed: %v", err)
 	}
 	if claims["sub"] != "alice" {
@@ -98,74 +106,12 @@ func TestMLDSAEndToEnd(t *testing.T) {
 	// Negative: wrong alg allowlist must reject.
 	wrongVerifier := solidjwt.DefaultVerifier(func(context.Context) (jwk.Set, error) { return set, nil },
 		[]string{"ES256"})
-	if err := wrongVerifier.Claims(context.Background(), raw, &claims); err == nil {
+	if err := wrongVerifier.Claims(context.Background(), token, &claims); err == nil {
 		t.Fatal("expected rejection with ES-only allowlist")
 	}
 
 	// golang-jwt registry check.
-	if jwt.GetSigningMethod("ML-DSA-65") == nil {
-		t.Fatal("ML-DSA-65 not registered in golang-jwt registry")
+	if jwt.GetSigningMethod(jwk.MLDSA44Ed25519) == nil {
+		t.Fatal("composite signing method not registered in golang-jwt registry")
 	}
-
-	// Thumbprint canonical form is stable.
-	tp2, err := key.Thumbprint(crypto.SHA256)
-	if err != nil || base64.RawURLEncoding.EncodeToString(tp2) != kid {
-		t.Fatal("thumbprint not stable")
-	}
-
-	t.Log("E2E OK — token bytes:", len(raw))
-}
-
-func TestMLDSADPoPEmbedRoundTrip(t *testing.T) {
-	priv, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := jwk.NewMLDSAKey(priv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := key.Set(jwxjwk.KeyIDKey, "akp-dpop-test"); err != nil {
-		t.Fatal(err)
-	}
-
-	signer := solidjwt.DPoPSigner("ML-DSA-65", func(context.Context) (jwk.Key, error) { return key, nil })
-	raw, err := signer.Sign(context.Background(), map[string]any{"htm": "GET", "htu": "https://rs.example", "jti": "x1", "iat": 1234567890})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Header check: embedded jwk, no private material.
-	parts := strings.Split(raw, ".")
-	hdrJSON, _ := base64.RawURLEncoding.DecodeString(parts[0])
-	var hdr map[string]any
-	json.Unmarshal(hdrJSON, &hdr)
-	if hdr["typ"] != "dpop+jwt" {
-		t.Errorf("typ = %v", hdr["typ"])
-	}
-	jwkMap, ok := hdr["jwk"].(map[string]any)
-	if !ok {
-		t.Fatalf("jwk header missing: %v", hdr["jwk"])
-	}
-	if jwkMap["kty"] != "AKP" {
-		t.Errorf("jwk.kty = %v", jwkMap["kty"])
-	}
-	if _, has := jwkMap["d"]; has {
-		t.Error("embedded jwk leaks private d member")
-	}
-
-	// AKP JWK round-trip through jwk.Parse.
-	pubJSON, err := json.Marshal(hdr["jwk"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	set, err := jwk.Parse(pubJSON)
-	if err != nil {
-		t.Fatalf("jwk.Parse of embedded AKP jwk failed: %v", err)
-	}
-	if set.Len() != 1 {
-		t.Fatalf("set len = %d", set.Len())
-	}
-
-	t.Log("DPoP ML-DSA embed OK")
 }

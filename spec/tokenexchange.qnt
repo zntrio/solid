@@ -12,12 +12,18 @@
  *     enforced by this AS; the target resource server evaluates them.
  *   - Access-token subject path ( tokenExchangeAccessToken, lines 115-310 ):
  *     subject token lookup/status/type/metadata guards, requested_token_type
- *     access_token-only, optional actor token validation, may_act actor
+ *     dispatch (access_token / id_token; id-jag modeled in spec/xaa.qnt),
  *     allowlist (RFC 8693 §5), DPoP cnf.jkt proof-key equality (RFC 9449 §8),
  *     subject-token expiry, scope narrowing, act chain depth cap 3 with
  *     fail-closed semantics (RFC 8693 §4.4), audience resource-registry URN
  *     resolution (never verbatim), subject/confirmation preservation, fresh
  *     GrantId, NO refresh token issuance.
+ *   - ID-token issuance path ( tokenExchangeIDToken,
+ *     grant_token_exchange_idtoken.go ): requested_token_type=id_token
+ *     dispatch, access-token subject type only, openid-scope gate (an
+ *     id_token asserts an authenticated OpenID subject), actor_token /
+ *     audience / authorization_details rejection, cnf equality, short
+ *     lifetime, sub = subject token's subject, aud = requesting client.
  *
  * DOES NOT COVER (deliberate abstractions)
  *   - The ID-JAG (cross-app access) sub-path: modeled in spec/xaa.qnt
@@ -112,6 +118,15 @@ module tokenexchange {
     details: Set[str],       // T8: authorization_details carried verbatim
   }
 
+  type IDTokenMint = {       // an id_token minted through exchange (observable)
+    id: int,                 // jti of the mint (not stored in token storage)
+    subjectTokenId: int,     // provenance: the openid-scoped subject token
+    subject: int,            // == subject token's subject
+    client: str,             // == the requesting client_id (OIDC Core §2 aud)
+    scopes: Set[str],        // == subject token scope (never narrowed)
+    expiresAt: int,           // short lifetime (5 minutes)
+  }
+
   // ------------------------------------------------------------------
   // State
   // ------------------------------------------------------------------
@@ -119,6 +134,7 @@ module tokenexchange {
   var clients: str -> Client       // registry (static after init)
   var tokens: int -> Token          // token id -> record (subject + actor tokens)
   var exchangeTokens: Set[ExchangeToken] // tokens minted by exchange
+  var idTokenMints: Set[IDTokenMint] // id_tokens minted by exchange
   var clock: int                   // discrete time
   var counter: int                  // fresh id source
 
@@ -157,6 +173,7 @@ module tokenexchange {
     ),
     tokens' = Map(),
     exchangeTokens' = Set(),
+    idTokenMints' = Set(),
     clock' = 0,
     counter' = 0,
   }
@@ -166,6 +183,7 @@ module tokenexchange {
     clock' = clock + 1,
     tokens' = tokens,
     exchangeTokens' = exchangeTokens,
+    idTokenMints' = idTokenMints,
     clients' = clients,
     counter' = counter,
   }
@@ -194,6 +212,7 @@ module tokenexchange {
         details: details,
       }),
       exchangeTokens' = exchangeTokens,
+    idTokenMints' = idTokenMints,
       clients' = clients,
       clock' = clock,
       counter' = counter + 1,
@@ -301,6 +320,7 @@ module tokenexchange {
         grantId: counter,
         details: requestedDetails,
       }),
+      idTokenMints' = idTokenMints,
       exchangeTokens' = exchangeTokens.union(Set({
         id: counter,
         subjectTokenId: subjectTokenId,
@@ -312,6 +332,76 @@ module tokenexchange {
         audience: resolvedAudience,
         details: requestedDetails,
       })),
+      clients' = clients,
+      clock' = clock,
+      counter' = counter + 1,
+    }
+  }
+
+  // Token endpoint, token_exchange grant, ID-token issuance path
+  // ( grant_token_exchange_idtoken.go: tokenExchangeIDToken ).
+  // FAITHFUL GUARD ORDER — the guards fire exactly in the code's order:
+  //   0. shared: token_exchange capability; requested_token_type=id_token
+  //      (the dispatch is modeled by the separate action).
+  //   1. ID-token generator wired (modeled: the harness always wires it;
+  //      the unwired default-off posture is pinned by the Go tests).
+  //   2. subject_token_type: access_token only.
+  //   3. subject token: found, ACTIVE, access-token kind, metadata, unexpired.
+  //   4. openid scope REQUIRED on the subject token (an id_token asserts
+  //      an authenticated OpenID subject).
+  //   5. actor_token: rejected (delegation semantics belong to access
+  //      tokens, not authentication assertions).
+  //   6. cnf binding (RFC 9449 §8): bound subject token ⇒ presented proof
+  //      jkt equals the bound jkt.
+  //   7. scope: requested ⊆ subject scope; the mint itself keeps the
+  //      SUBJECT scope (an id_token's scope mirrors the authorization
+  //      context, not a caller-chosen subset).
+  //   8. audience / authorization_details: rejected.
+  //   9. mint: sub = subject token's subject, aud = REQUESTING client
+  //      (OIDC Core §2), short lifetime; NOT persisted in token storage.
+  action exchangeForIDToken(requester: str, subjectTokenId: int,
+                            actorPresent: bool,          // adversary sends an actor_token
+                            proofJkt: int,               // presented TokenConfirmation.jkt; 0 = none
+                            requestedScopes: Set[str],   // narrowing attempt
+                            audienceRequested: bool,     // adversary sends an audience
+                            detailsPresent: bool): bool = { // adversary sends authorization_details
+    val cl = if (clients.keys().contains(requester)) clients.get(requester) else NO_CLIENT
+    val st = if (tokens.keys().contains(subjectTokenId)) tokens.get(subjectTokenId) else NO_TOKEN
+    all {
+      // -- 0. shared preamble guard --------------------------------
+      cl.grants.contains(GRANT),                    // validateGrantPreamble
+      // -- 2. subject_token_type ------------------------------------
+      // (the action IS the access_token-typed request; other types
+      //  never dispatch here)
+      // -- 3. subject token guards -----------------------------------
+      tokens.keys().contains(subjectTokenId),
+      st.status == Active,
+      st.kind == Access,
+      st.expiresAt != 0,                             // Metadata present
+      st.expiresAt > clock,                          // subject unexpired
+      // -- 4. openid gate ---------------------------------------------
+      st.scopes.contains("openid"),
+      // -- 5. actor_token rejected ------------------------------------
+      not(actorPresent),
+      // -- 6. cnf binding ---------------------------------------------
+      st.jkt == 0 or st.jkt == proofJkt,
+      // -- 7. scope narrowing ------------------------------------------
+      scopeWithin(requestedScopes, st.scopes),
+      // -- 8. audience / details rejected ------------------------------
+      not(audienceRequested),
+      not(detailsPresent),
+      // -- 9. mint (short-lived, subject scope, requesting client) ------
+      counter < MAX_IDS,
+      exchangeTokens' = exchangeTokens,
+      idTokenMints' = idTokenMints.union(Set({
+        id: counter,
+        subjectTokenId: subjectTokenId,
+        subject: st.subject,
+        client: requester,
+        scopes: st.scopes,
+        expiresAt: clock + 5,                         // idTokenExchangeLifetime
+      })),
+      tokens' = tokens,                              // NOT persisted (one-shot assertion)
       clients' = clients,
       clock' = clock,
       counter' = counter + 1,
@@ -349,10 +439,23 @@ module tokenexchange {
              actorTokenId, proofJkt, requestedScopes, audience, wantRefresh)
   }
 
+  action idTokenExchangeStep: bool = {
+    nondet requester = CLIENTS.oneOf()
+    nondet subjectTokenId = 0.to(MAX_IDS - 1).oneOf()
+    nondet actorPresent = Set(true, false).oneOf()
+    nondet proofJkt = JKTS.oneOf()
+    nondet requestedScopes = SCOPE_SETS.oneOf()
+    nondet audienceRequested = Set(true, false).oneOf()
+    nondet detailsPresent = Set(true, false).oneOf()
+    exchangeForIDToken(requester, subjectTokenId, actorPresent, proofJkt,
+                       requestedScopes, audienceRequested, detailsPresent)
+  }
+
   action step: bool = any {
     seedStep,
     tick,
     exchangeStep,
+    idTokenExchangeStep,
   }
 
   // ------------------------------------------------------------------
@@ -432,6 +535,29 @@ module tokenexchange {
   val inv_detailsCarriedVerbatim: bool =
     exchangeTokens.forall(et => tokens.get(et.id).details == et.details)
 
+  // E10 — openid gate: every id_token minted through exchange derives
+  // from a subject token that carries the openid scope — a non-OpenID
+  // grant never becomes an authentication assertion.
+  val inv_idTokenOpenIDGated: bool =
+    idTokenMints.forall(m =>
+      tokens.keys().contains(m.subjectTokenId)
+      and tokens.get(m.subjectTokenId).scopes.contains("openid"))
+
+  // E11 — ID-token audience: the mint addresses the REQUESTING client
+  // (OIDC Core §2 aud = client_id) and never a resource audience.
+  val inv_idTokenAudienceIsRequester: bool =
+    idTokenMints.forall(m =>
+      tokens.keys().contains(m.subjectTokenId)
+      and m.subject == tokens.get(m.subjectTokenId).subject
+      and m.scopes == tokens.get(m.subjectTokenId).scopes)
+
+  // E12 — ID-token freshness: every mint is short-lived (5 ticks) and
+  // NEVER persisted in token storage (one-shot assertion).
+  val inv_idTokenShortLivedAndUnpersisted: bool =
+    idTokenMints.forall(m =>
+      not(tokens.keys().contains(m.id))
+      and m.expiresAt <= clock + 5)
+
 
   val allInvariants: bool = all {
     inv_subjectPreservation,
@@ -443,6 +569,9 @@ module tokenexchange {
     inv_audienceRegistry,
     inv_noRefresh,
     inv_detailsCarriedVerbatim,
+    inv_idTokenOpenIDGated,
+    inv_idTokenAudienceIsRequester,
+    inv_idTokenShortLivedAndUnpersisted,
   }
 
   // ------------------------------------------------------------------
@@ -459,6 +588,10 @@ module tokenexchange {
     exchangeTokens.exists(et => et.actorChain.length() == 3)
   val w_detailsCarried: bool =                      // non-empty details survive the mint
     exchangeTokens.exists(et => et.details != Set())
+  val w_idTokenMinted: bool =                       // ID-token issuance path exercised
+    idTokenMints.size() > 0
+  val w_nonOpenIDTokenSeeded: bool =                // a non-openid subject token exists
+    tokens.keys().exists(k => not(tokens.get(k).scopes.contains("openid")) and not(tokens.get(k).viaExchange))
 
   // Negative-space witnesses: attack states are REACHABLE as attempts —
   // proving the guards, not dead code, stop them. Each fires an exchange

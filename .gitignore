@@ -28,6 +28,8 @@ vendor
 unit-tests.xml
 tools/bin
 test-results
+# Compiled example binary (go build inside examples/coapace)
+/examples/coapace/coapace
 
 ### macOS ###
 # General

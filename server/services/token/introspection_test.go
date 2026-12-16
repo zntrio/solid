@@ -526,7 +526,18 @@ func Test_service_Introspect(t *testing.T) {
 			}
 
 			// instantiate service
-			underTest := New(accessTokens, refreshTokens, clients, authorizationCodeSessions, deviceCodeSessions, nil, tokens, nil)
+			deps := &Deps{
+				AccessTokenGen:            accessTokens,
+				RefreshTokenGen:           refreshTokens,
+				Clients:                   clients,
+				Tokens:                    tokens,
+				AuthorizationCodeSessions: authorizationCodeSessions,
+				DeviceCodeSessions:        deviceCodeSessions,
+			}
+			underTest, err := New(deps, RefreshTokenGrant(deps))
+			if err != nil {
+				t.Fatalf("unable to assemble service: %v", err)
+			}
 
 			got, err := underTest.Introspect(tt.args.ctx, tt.args.req)
 			if (err != nil) != tt.wantErr {

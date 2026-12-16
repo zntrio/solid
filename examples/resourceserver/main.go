@@ -107,14 +107,14 @@ func main() {
 	issuer := "http://localhost:8085" // this RS's own issuer
 	asIssuer := exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080")
 
-	// Rebuild the resource server JWK (AKP, ML-DSA-65) from the published
+	// Rebuild the resource server JWK (AKP, composite) from the published
 	// fixture seed (agentclient precedent): the same key drives the
 	// private_key_jwt client assertions at introspection.
 	seed, err := base64.RawURLEncoding.DecodeString(cimddemo.ResourceServerClientSeedB64)
 	if err != nil {
 		panic(fmt.Errorf("unable to decode resource server seed: %w", err))
 	}
-	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-65","d":%q,"kid":%q,"kty":"AKP","pub":%q}`,
+	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-44-Ed25519","priv":%q,"kid":%q,"kty":"AKP","pub":%q}`,
 		base64.RawURLEncoding.EncodeToString(seed), cimddemo.ResourceServerClientIdentifierURL, cimddemo.ResourceServerClientPubB64)
 
 	// Create the OIDC client for the CIMD identifier: the RS is an

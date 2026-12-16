@@ -22,85 +22,119 @@ import (
 	"errors"
 	"fmt"
 
+	clientv1 "zntr.io/solid/api/oidc/client/v1"
 	flowv1 "zntr.io/solid/api/oidc/flow/v1"
-	"zntr.io/solid/oidc"
 	"zntr.io/solid/sdk/idjag"
 	"zntr.io/solid/sdk/rfcerrors"
-	"zntr.io/solid/sdk/token"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/server/services"
 	"zntr.io/solid/server/services/msgval"
 	"zntr.io/solid/server/storage"
 )
 
+// Deps carries every injectable dependency of the token service: the core
+// fields shared by all grant handlers, and the grant-specific session
+// stores. Each grant handler reads only its own subset — independence is at
+// the handler level, the struct is the single injection surface.
+type Deps struct {
+	// Core (required by every assembly).
+	AccessTokenGen  sdktoken.Generator
+	RefreshTokenGen sdktoken.Generator
+	Clients         storage.ClientReader
+	Tokens          storage.Token
+	Resources       storage.ResourceReader
+
+	// Grant-specific (validated by the corresponding grant constructor).
+	AuthorizationCodeSessions storage.AuthorizationCodeSession
+	DeviceCodeSessions        storage.DeviceCodeSession
+	BackchannelSessions       storage.BackchannelAuthenticationSession
+	UserCodeAttempts          storage.UserCodeAttempts
+
+	// Option-carried grant deps (validated by the corresponding grant
+	// constructor; optional per assembly — absent ones fail closed in the
+	// grant that needs them).
+	DelegationPolicy      DelegationPolicy
+	IDJAGVerifier         idjag.Verifier
+	IDJAGSigner           idjag.Signer
+	IDJAGAudienceResolver IDJAGAudienceResolver
+	IDJAGSubjectResolver  IDJAGSubjectResolver
+	IDTokenGen            sdktoken.Generator
+}
+
+// GrantHandler processes one grant type after the shared preamble (syntax,
+// semantic validation, client resolution) has run.
+type GrantHandler func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error)
+
+// Grant registers a grant handler for a grant type. Constructors (e.g.
+// DeviceCodeGrant) validate their own captured dependencies at grant
+// construction; New re-checks via Validate when present so a miswired
+// grant fails at service construction, not at request time.
+type Grant struct {
+	GrantType string
+	Handle    GrantHandler
+	Validate  func() error
+}
+
+// service dispatches token requests to the registered grant handlers.
+// Enablement is derived from wiring: a grant type without a registered
+// handler answers unsupported_grant_type (RFC 6749 section 5.2).
 type service struct {
-	accessTokenGen            token.Generator
-	refreshTokenGen           token.Generator
-	clients                   storage.ClientReader
-	authorizationCodeSessions storage.AuthorizationCodeSession
-	deviceCodeSessions        storage.DeviceCodeSession
-	backchannelSessions       storage.BackchannelAuthenticationSession
-	tokens                    storage.Token
-	delegationPolicy          DelegationPolicy
-	resources                 storage.ResourceReader
-	idjagVerifier             idjag.Verifier
-	idjagSigner               idjag.Signer
-	idjagAudienceResolver     IDJAGAudienceResolver
-	idjagSubjectResolver      IDJAGSubjectResolver
-	idTokenGen                token.Generator
+	deps   Deps
+	grants map[string]GrantHandler
 }
 
-// New builds and returns a token service implementation.
-func New(accessTokenGen, refreshTokenGen token.Generator, clients storage.ClientReader, authorizationCodeSessions storage.AuthorizationCodeSession, deviceCodeSessions storage.DeviceCodeSession, backchannelSessions storage.BackchannelAuthenticationSession, tokens storage.Token, resources storage.ResourceReader) services.Token {
-	svc, err := newService(accessTokenGen, refreshTokenGen, clients, authorizationCodeSessions, deviceCodeSessions, backchannelSessions, tokens, resources)
-	if err != nil {
-		// A misconfigured CEL environment is unrecoverable: surface it
-		// loudly. This is a deployment-level programming error, not a
-		// runtime input.
-		panic(err)
-	}
-	return svc
-}
-
-// newService assembles the service; the syntactic validation level is
-// shared with the other services through the msgval package.
-func newService(accessTokenGen, refreshTokenGen token.Generator, clients storage.ClientReader, authorizationCodeSessions storage.AuthorizationCodeSession, deviceCodeSessions storage.DeviceCodeSession, backchannelSessions storage.BackchannelAuthenticationSession, tokens storage.Token, resources storage.ResourceReader) (*service, error) {
+// New builds a token service dispatching exactly the registered grants.
+// An empty registry is a construction error: a token service with no grants
+// is a misconfiguration, not an empty server. Duplicate grant types,
+// handlerless grants and grants with unmet dependencies are construction
+// errors too.
+func New(deps *Deps, grants ...Grant) (services.Token, error) {
 	// Fail fast when the shared protovalidate environment is broken.
 	if err := msgval.Probe(); err != nil {
 		return nil, err
 	}
 
-	return &service{
-		accessTokenGen:            accessTokenGen,
-		refreshTokenGen:           refreshTokenGen,
-		clients:                   clients,
-		authorizationCodeSessions: authorizationCodeSessions,
-		deviceCodeSessions:        deviceCodeSessions,
-		backchannelSessions:       backchannelSessions,
-		tokens:                    tokens,
-		resources:                 resources,
-	}, nil
+	if len(grants) == 0 {
+		return nil, fmt.Errorf("token: no grants registered")
+	}
+
+	registry := make(map[string]GrantHandler, len(grants))
+	for _, g := range grants {
+		if g.Handle == nil {
+			return nil, fmt.Errorf("token: grant %q has no handler", g.GrantType)
+		}
+		if _, dup := registry[g.GrantType]; dup {
+			return nil, fmt.Errorf("token: grant %q registered twice", g.GrantType)
+		}
+		if g.Validate != nil {
+			if err := g.Validate(); err != nil {
+				return nil, fmt.Errorf("token: grant %q: %w", g.GrantType, err)
+			}
+		}
+		registry[g.GrantType] = g.Handle
+	}
+
+	if err := validateCoreDeps(deps); err != nil {
+		return nil, err
+	}
+
+	svc := &service{
+		deps:   *deps,
+		grants: registry,
+	}
+	return svc, nil
 }
 
-// Option is a token service constructor option.
-type Option func(*service)
-
-// WithIDJAGVerifier wires the ID-JAG verifier used by the JWT Bearer grant
-// (draft-ietf-oauth-identity-assertion-authz-grant-04 section 4.4). Without
-// it, jwt-bearer requests fail closed.
-func WithIDJAGVerifier(v idjag.Verifier) Option {
-	return func(s *service) {
-		s.idjagVerifier = v
+// validateCoreDeps asserts the dependencies structurally required by the
+// service itself (client resolution at dispatch). Grant-level requirements
+// are validated by each grant's own Validate — a grants-only dependency
+// (e.g. Resources for an introspection-only assembly) is not a service
+// construction error.
+func validateCoreDeps(deps *Deps) error {
+	if deps.Clients == nil {
+		return fmt.Errorf("token: missing core dependency: Clients")
 	}
-}
-
-// WithIDTokenGenerator wires the opt-in ID-token generator for the
-// authorization code flow (D-12.1): when set and the openid scope was
-// granted, the handler mints an id_token through the generator. Without
-// the option (default), no id_token is issued.
-func WithIDTokenGenerator(gen token.Generator) Option {
-	return func(s *service) {
-		s.idTokenGen = gen
-	}
+	return nil
 }
 
 // DelegationPolicy resolves, for a target resource URI, the client IDs
@@ -111,41 +145,6 @@ type DelegationPolicy interface {
 	MayRedelegate(ctx context.Context, resourceURI string) ([]string, error)
 }
 
-// WithDelegationPolicy wires the delegation policy consulted by the
-// token-exchange grant when minting tokens that carry a may_act list.
-// Without it, no may_act is issued on exchanged tokens (no re-delegation
-// is authorized anywhere) and the strict subject-confirmation rules apply.
-func WithDelegationPolicy(p DelegationPolicy) Option {
-	return func(s *service) {
-		s.delegationPolicy = p
-	}
-}
-
-// NewWithOptions builds a token service with constructor options.
-func NewWithOptions(accessTokenGen, refreshTokenGen token.Generator, clients storage.ClientReader, authorizationCodeSessions storage.AuthorizationCodeSession, deviceCodeSessions storage.DeviceCodeSession, backchannelSessions storage.BackchannelAuthenticationSession, tokens storage.Token, resources storage.ResourceReader, opts ...Option) services.Token {
-	svc := New(accessTokenGen, refreshTokenGen, clients, authorizationCodeSessions, deviceCodeSessions, backchannelSessions, tokens, resources)
-	for _, opt := range opts {
-		if opt != nil {
-			opt(svc.(*service)) //nolint:forcetypeassert // New returns *service
-		}
-	}
-	return svc
-}
-
-// WithIDJAGIssuance wires the ID-JAG issuance role (Token Exchange with
-// requested_token_type=id-jag, draft section 4.3): signer, trusted
-// audience resolver and subject resolver. Without it, ID-JAG token
-// exchange requests fail closed.
-func WithIDJAGIssuance(signer idjag.Signer, audienceResolver IDJAGAudienceResolver, subjectResolver IDJAGSubjectResolver) Option {
-	return func(s *service) {
-		s.idjagSigner = signer
-		s.idjagAudienceResolver = audienceResolver
-		s.idjagSubjectResolver = subjectResolver
-	}
-}
-
-// ----------------------------------------------------------------------------
-
 func (s *service) Token(ctx context.Context, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 
@@ -155,14 +154,28 @@ func (s *service) Token(ctx context.Context, req *flowv1.TokenRequest) (*flowv1.
 		return res, fmt.Errorf("unable to validate token request syntax")
 	}
 
-	// Second validation level: semantic checks in business logic.
-	if err := validateRequest(ctx, req); err != nil {
+	// Enablement is derived from wiring: a grant type without a registered
+	// handler answers unsupported_grant_type (RFC 6749 section 5.2) —
+	// checked before semantic validation: the AS's capability, not the
+	// request's shape, is what's rejected.
+	handler, ok := s.grants[req.GrantType]
+	if !ok {
+		res.Error = rfcerrors.UnsupportedGrantType().Build()
+		return res, fmt.Errorf("unsupported grant_type in request '%s'", req.GrantType)
+	}
+
+	// Second validation level: semantic checks in business logic. The
+	// grant-presence check enumerates the built-in grant arms; a grant
+	// type the registry accepted falls outside that enumeration (it
+	// passed the check above), so its unsupported_grant_type outcome is
+	// skipped — the registered handler owns its request-shape validation.
+	if err := validateRequest(ctx, req); err != nil && err.Error != "unsupported_grant_type" {
 		res.Error = err
 		return res, fmt.Errorf("unable to validate token request")
 	}
 
 	// Retrieve client information
-	client, err := s.clients.Get(ctx, req.Client.ClientId)
+	client, err := s.deps.Clients.Get(ctx, req.Client.ClientId)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -172,32 +185,6 @@ func (s *service) Token(ctx context.Context, req *flowv1.TokenRequest) (*flowv1.
 		return res, fmt.Errorf("unable to retrieve client details: %w", err)
 	}
 
-	// Dispatch request according to grant_type
-	switch req.GrantType {
-	case oidc.GrantTypeClientCredentials:
-		res, err = s.clientCredentials(ctx, client, req)
-	case oidc.GrantTypeAuthorizationCode:
-		res, err = s.authorizationCode(ctx, client, req)
-	case oidc.GrantTypeDeviceCode:
-		res, err = s.deviceCode(ctx, client, req)
-	case oidc.GrantTypeRefreshToken:
-		res, err = s.refreshToken(ctx, client, req)
-	case oidc.GrantTypeTokenExchange:
-		res, err = s.tokenExchange(ctx, client, req)
-	case oidc.GrantTypeJWTBearer:
-		res, err = s.jwtBearer(ctx, client, req)
-	case oidc.GrantTypeCIBA:
-		res, err = s.ciba(ctx, client, req)
-	default:
-		// RFC 6749 section 5.2: an unsupported grant_type string is
-		// rejected with unsupported_grant_type (validated upstream; kept
-		// for defensive principle).
-		res.Error = rfcerrors.UnsupportedGrantType().Build()
-		err = fmt.Errorf("unsupported grant_type in request '%s'", req.GrantType)
-	}
-
-	// No error
-	return res, err
+	// No error — dispatch to the registered grant handler.
+	return handler(ctx, client, req)
 }
-
-// -----------------------------------------------------------------------------

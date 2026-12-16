@@ -253,8 +253,9 @@ func Test_defaultSigner_Sign(t *testing.T) {
 
 func TestSignerConstructorAlgorithmAllowlist(t *testing.T) {
 	// Insecure algorithms are not offered as options: constructing a
-	// signer with any RSA / HS / none algorithm must fail fast.
-	for _, alg := range []string{"HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "none", ""} {
+	// signer with any RSA / HS / none / pure ML-DSA algorithm must fail
+	// fast (pure ML-DSA was removed in favour of composite signatures).
+	for _, alg := range []string{"HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "none", "", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"} {
 		t.Run("reject:"+alg, func(t *testing.T) {
 			defer func() {
 				r := recover()
@@ -279,8 +280,8 @@ func TestSignerConstructorAlgorithmAllowlist(t *testing.T) {
 		})
 	}
 
-	// Elliptic-curve and ML-DSA identifiers are the supported set.
-	for _, alg := range []string{"ES256", "ES384", "ES512", "EdDSA", jwk.MLDSA44, jwk.MLDSA65, jwk.MLDSA87} {
+	// Elliptic-curve and composite ML-DSA identifiers are the supported set.
+	for _, alg := range []string{"ES256", "ES384", "ES512", "EdDSA", jwk.MLDSA44ES256, jwk.MLDSA65ES256, jwk.MLDSA65ES384, jwk.MLDSA87ES384, jwk.MLDSA44Ed25519} {
 		t.Run("accept:"+alg, func(t *testing.T) {
 			if err := enforceSignAlgorithmAllowlist(alg); err != nil {
 				t.Fatalf("algorithm %q must be allowed: %v", alg, err)

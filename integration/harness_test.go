@@ -36,15 +36,16 @@ import (
 	"testing"
 	"time"
 
-	"crypto/mldsa"
 	gojwt "github.com/golang-jwt/jwt/v5"
 	jwxjwk "github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/stretchr/testify/require"
+
 	clientv1 "zntr.io/solid/api/oidc/client/v1"
 	flowv1 "zntr.io/solid/api/oidc/flow/v1"
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
 	"zntr.io/solid/sdk/authzdetails"
+	"zntr.io/solid/sdk/compsig"
 	"zntr.io/solid/sdk/dpop"
 	"zntr.io/solid/sdk/generator"
 	"zntr.io/solid/sdk/jwk"
@@ -60,7 +61,6 @@ import (
 	backchannel "zntr.io/solid/server/services/backchannel"
 	"zntr.io/solid/server/services/clientregistration"
 	"zntr.io/solid/server/services/device"
-	"zntr.io/solid/server/services/token"
 	"zntr.io/solid/server/storage"
 	"zntr.io/solid/server/storage/inmemory"
 )
@@ -131,7 +131,7 @@ func newHarness(t testing.TB) *harness {
 }
 
 // newHarnessWithProfile builds a fully wired service stack with the given
-// client signature profile (e.g. the ML-DSA-44 benchmark profile).
+// client signature profile (e.g. the composite benchmark profile).
 func newHarnessWithProfile(t testing.TB, sig sigProfile) *harness {
 	t.Helper()
 
@@ -167,7 +167,7 @@ func newHarnessWithProfile(t testing.TB, sig sigProfile) *harness {
 	alg := sig.algorithm()
 	authz := authorization.New(clients, authRequests, authSessions, authorizationCodes, requestURIs,
 		authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}))
-	tokenz := token.New(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+	tokenz := newAllGrantsService(t, fullDeps(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources))
 	backchannelz := backchannel.New(clients, backchannelSessions, generator.DefaultAuthReqID(), hintResolver, authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}), []string{alg})
 	devicez := device.New(clients, deviceSessions, generator.DefaultDeviceCode(), generator.DefaultDeviceUserCode(), userCodeAttempts, authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}))
 	clientAuth := clientauthentication.PrivateKeyJWT(clients, proofs, testIssuer, []string{alg})
@@ -206,9 +206,9 @@ func allowAllRegistrationAuthorizer(context.Context, *clientv1.RegisterRequest) 
 // sigProfile abstracts the client signature profile of a harness: the JOSE
 // algorithm, its client key fixtures, and how client assertions are minted.
 // The default ES256 profile pins the adversarial-test fixtures; benchmark
-// harnesses may select the post-quantum ML-DSA-44 profile (kty AKP,
-// draft-ietf-cose-dilithium) to measure the same flows under lattice
-// signatures.
+// harnesses may select the composite ML-DSA-44-Ed25519 profile (kty AKP,
+// draft-ietf-jose-pq-composite-sigs) to measure the same flows under
+// lattice+classical composite signatures.
 type sigProfile interface {
 	// algorithm returns the JOSE signing algorithm identifier.
 	algorithm() string
@@ -299,25 +299,32 @@ func (es256Profile) dpopSigner() dpop.Prover {
 
 // -----------------------------------------------------------------------------
 
-// mldsa44Material holds the ML-DSA-44 key pair and its public JWKS derived
-// once from a fixed seed: deterministic, reproducible benchmarks. The
-// seed is public fixture data — the benchmarks measure the real FIPS 204
+// compsigMaterial holds the composite key pair and its public JWKS derived
+// once from fixed seeds: deterministic, reproducible benchmarks. The seeds
+// are public fixture data — the benchmarks measure the real composite
 // sign/verify pipeline, not key generation.
-var mldsa44Material = func() struct {
-	priv   *mldsa.PrivateKey
+var compsigMaterial = func() struct {
+	priv   *compsig.Key
 	pubJWK jwk.Key
 	pubSet []byte
 } {
-	priv, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), []byte{
+	// Fixed composite private key: ML-DSA-44 seed || Ed25519 seed.
+	privBytes := append([]byte{
 		0x53, 0x4f, 0x4c, 0x49, 0x44, 0x2d, 0x4d, 0x4c,
 		0x44, 0x53, 0x41, 0x2d, 0x34, 0x34, 0x2d, 0x42,
 		0x45, 0x4e, 0x43, 0x48, 0x2d, 0x53, 0x45, 0x45,
 		0x44, 0x2d, 0x30, 0x31, 0x00, 0x00, 0x00, 0x00,
-	})
+	}, []byte{
+		0x53, 0x4f, 0x4c, 0x49, 0x44, 0x2d, 0x43, 0x4f,
+		0x4d, 0x50, 0x53, 0x49, 0x47, 0x2d, 0x45, 0x44,
+		0x32, 0x35, 0x35, 0x31, 0x39, 0x2d, 0x53, 0x45,
+		0x45, 0x44, 0x2d, 0x30, 0x31, 0x00, 0x00, 0x00,
+	}...)
+	priv, err := compsig.DeserializePrivateKey(compsig.MLDSA44Ed25519, privBytes)
 	if err != nil {
 		panic(err)
 	}
-	key, err := jwk.NewMLDSAKey(priv)
+	key, err := jwk.NewCompositeKey(priv)
 	if err != nil {
 		panic(err)
 	}
@@ -333,22 +340,23 @@ var mldsa44Material = func() struct {
 		panic(err)
 	}
 	return struct {
-		priv   *mldsa.PrivateKey
+		priv   *compsig.Key
 		pubJWK jwk.Key
 		pubSet []byte
 	}{priv: priv, pubJWK: pub, pubSet: pubSet}
 }()
 
-// mldsa44Profile is the post-quantum benchmark profile: ML-DSA-44 (FIPS 204,
-// RFC 9964) client keys and assertions, exercising the AKP key path
-// (kty "AKP", draft-ietf-cose-dilithium) through the same service stack.
-type mldsa44Profile struct{}
+// compsigProfile is the post-quantum benchmark profile: composite
+// ML-DSA-44-Ed25519 (draft-ietf-jose-pq-composite-sigs) client keys and
+// assertions, exercising the AKP key path (kty "AKP") through the same
+// service stack.
+type compsigProfile struct{}
 
-func (mldsa44Profile) algorithm() string { return jwk.MLDSA44 }
+func (compsigProfile) algorithm() string { return jwk.MLDSA44Ed25519 }
 
-func (mldsa44Profile) clientJWKS() []byte { return mldsa44Material.pubSet }
+func (compsigProfile) clientJWKS() []byte { return compsigMaterial.pubSet }
 
-func (mldsa44Profile) signAssertion(t testing.TB, claims *privateJWTClaims) string {
+func (compsigProfile) signAssertion(t testing.TB, claims *privateJWTClaims) string {
 	t.Helper()
 
 	claimsMap := gojwt.MapClaims{
@@ -362,34 +370,34 @@ func (mldsa44Profile) signAssertion(t testing.TB, claims *privateJWTClaims) stri
 	if claims.NotBefore > 0 {
 		claimsMap["nbf"] = claims.NotBefore
 	}
-	tok := gojwt.NewWithClaims(jwk.SigningMethodMLDSA44, claimsMap)
+	tok := gojwt.NewWithClaims(jwk.SigningMethodMLDSA44Ed25519, claimsMap)
 	tok.Header["typ"] = "JWT"
-	raw, err := tok.SignedString(mldsa44Material.priv)
+	raw, err := tok.SignedString(compsigMaterial.priv)
 	if err != nil {
 		t.Fatalf("unable to serialize assertion: %v", err)
 	}
 	return raw
 }
 
-func (mldsa44Profile) signCIBARequestObject(t testing.TB, claims map[string]any) string {
+func (compsigProfile) signCIBARequestObject(t testing.TB, claims map[string]any) string {
 	t.Helper()
 
-	tok := gojwt.NewWithClaims(jwk.SigningMethodMLDSA44, gojwt.MapClaims(claims))
+	tok := gojwt.NewWithClaims(jwk.SigningMethodMLDSA44Ed25519, gojwt.MapClaims(claims))
 	tok.Header["typ"] = "JWT"
-	raw, err := tok.SignedString(mldsa44Material.priv)
+	raw, err := tok.SignedString(compsigMaterial.priv)
 	if err != nil {
 		t.Fatalf("unable to serialize request object: %v", err)
 	}
 	return raw
 }
 
-func (mldsa44Profile) dpopSigner() dpop.Prover {
-	return dpop.DefaultProver(jwt.DPoPSigner(jwk.MLDSA44, func(_ context.Context) (jwk.Key, error) {
-		key, err := jwk.NewMLDSAKey(mldsa44Material.priv)
+func (compsigProfile) dpopSigner() dpop.Prover {
+	return dpop.DefaultProver(jwt.DPoPSigner(jwk.MLDSA44Ed25519, func(_ context.Context) (jwk.Key, error) {
+		key, err := jwk.NewCompositeKey(compsigMaterial.priv)
 		if err != nil {
 			return nil, err
 		}
-		if err := key.Set(jwxjwk.KeyIDKey, "mldsa44-dpop-key"); err != nil {
+		if err := key.Set(jwxjwk.KeyIDKey, "compsig-dpop-key"); err != nil {
 			return nil, err
 		}
 		return key, nil
@@ -625,12 +633,12 @@ func generateClientAssertion(t testing.TB, claims *privateJWTClaims) string {
 	return es256Profile{}.signAssertion(t, claims)
 }
 
-// generateMLDSA44ClientAssertion signs a private_key_jwt client assertion
-// with the ML-DSA-44 benchmark key.
-func generateMLDSA44ClientAssertion(t testing.TB, claims *privateJWTClaims) string {
+// generateCompositeClientAssertion signs a private_key_jwt client assertion
+// with the composite benchmark key.
+func generateCompositeClientAssertion(t testing.TB, claims *privateJWTClaims) string {
 	t.Helper()
 
-	return mldsa44Profile{}.signAssertion(t, claims)
+	return compsigProfile{}.signAssertion(t, claims)
 }
 
 // validClientAssertion mints a well-formed assertion for the given client id,
@@ -658,12 +666,12 @@ func validAssertionClaims(clientID string) *privateJWTClaims {
 	}
 }
 
-// validMLDSA44ClientAssertion mints a well-formed ML-DSA-44 assertion for
+// validCompositeClientAssertion mints a well-formed composite assertion for
 // the given client id.
-func validMLDSA44ClientAssertion(t testing.TB, clientID string) string {
+func validCompositeClientAssertion(t testing.TB, clientID string) string {
 	t.Helper()
 
-	return mldsa44Profile{}.signAssertion(t, validAssertionClaims(clientID))
+	return compsigProfile{}.signAssertion(t, validAssertionClaims(clientID))
 }
 
 // authenticateClient resolves a full client through private_key_jwt auth.

@@ -46,9 +46,10 @@ import (
 	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/token/cwt"
 	"zntr.io/solid/sdk/token/verifiable"
+	"zntr.io/solid/server/assembly"
+	"zntr.io/solid/server/assembly/features"
 	"zntr.io/solid/server/clientauthentication"
 	"zntr.io/solid/server/services"
-	"zntr.io/solid/server/services/token"
 	"zntr.io/solid/server/storage"
 	"zntr.io/solid/server/storage/inmemory"
 )
@@ -125,8 +126,35 @@ func startAS(pki *settings, asAddr, rsAddr string) (*authorizationServer, error)
 		refreshTokens = verifiable.Token(verifiable.UUIDv7Source(), storageKey)
 	}
 
-	// Presentation-agnostic token service.
-	tokens := token.New(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokensStorage, resources)
+	// Assemble through the composition builder: declare the grants,
+	// inject the dependencies, resolve once, then materialize the
+	// presentation-agnostic token service.
+	cfg, err := assembly.NewAuthorizationServer(issuer,
+		assembly.WithClients(clients),
+		assembly.WithAuthorizationCodeSessions(authSessions),
+		assembly.WithDeviceCodeSessions(deviceSessions),
+		assembly.WithBackchannelSessions(backchannelSessions),
+		assembly.WithTokens(tokensStorage),
+		assembly.WithResources(resources),
+		assembly.WithUserCodeAttempts(inmemory.UserCodeAttempts()),
+		assembly.WithAccessTokens(accessTokens),
+		assembly.WithRefreshTokens(refreshTokens),
+	).Enable(
+		features.AuthorizationCodeGrant(),
+		features.RefreshTokenGrant(),
+		features.ClientCredentialsGrant(),
+		features.DeviceCodeGrant(),
+		features.TokenExchangeGrant(),
+		features.JWTBearerGrant(),
+		features.CIBAGrant(),
+	).Build()
+	if err != nil {
+		return nil, fmt.Errorf("unable to assemble authorization server: %v", err)
+	}
+	tokens, err := features.TokenService(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("unable to materialize token service: %v", err)
+	}
 
 	// Register the RS first (introspection caller, mTLS-authenticated, no
 	// grants: TLSClientAuth only checks the auth method + binding).

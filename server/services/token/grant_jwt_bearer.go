@@ -28,7 +28,9 @@ import (
 	flowv1 "zntr.io/solid/api/oidc/flow/v1"
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
+	"zntr.io/solid/sdk/idjag"
 	"zntr.io/solid/sdk/rfcerrors"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 )
@@ -38,13 +40,61 @@ import (
 // client-authentication assertions in server/clientauthentication).
 const maxAssertionLifetime = 10 * time.Minute
 
-// jwtBearer handles the JWT Bearer grant (RFC 7523 section 2.1) as
+// JWTBearerGrant builds the JWT Bearer grant handler (RFC 7523 section 2.1
+// as profiled by draft-ietf-oauth-identity-assertion-authz-grant-04 section
+// 4.4) from the shared Deps. It reads only its own dependency subset — the
+// resource registry and the access-token core deps — and validates them at
+// construction so a miswired assembly fails fast. The ID-JAG verifier is
+// deliberately NOT required: an assembly without it registers the grant but
+// fails closed at request time, preserving the optionality that the builder's
+// assembly.WithIDJAGVerifier carries.
+func JWTBearerGrant(deps *Deps) Grant {
+	return Grant{
+		GrantType: oidc.GrantTypeJWTBearer,
+		Validate: func() error {
+			var missing []string
+			if isNil(deps.Resources) {
+				missing = append(missing, "Resources")
+			}
+			if isNil(deps.AccessTokenGen) {
+				missing = append(missing, "AccessTokenGen")
+			}
+			if isNil(deps.Tokens) {
+				missing = append(missing, "Tokens")
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing dependencies: %v", missing)
+			}
+			return nil
+		},
+		Handle: func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+			return jwtBearerGrantHandler{
+				idjagVerifier:  deps.IDJAGVerifier,
+				resources:      deps.Resources,
+				accessTokenGen: deps.AccessTokenGen,
+				tokens:         deps.Tokens,
+			}.handle(ctx, client, req)
+		},
+	}
+}
+
+// jwtBearerGrantHandler closes over only the jwt_bearer grant's deps. The
+// ID-JAG verifier is optional: when absent the handler fails closed with
+// unsupported_grant_type rather than rejecting the whole assembly.
+type jwtBearerGrantHandler struct {
+	idjagVerifier  idjag.Verifier
+	resources      storage.ResourceReader
+	accessTokenGen sdktoken.Generator
+	tokens         storage.Token
+}
+
+// handle processes the JWT Bearer grant (RFC 7523 section 2.1) as
 // profiled by draft-ietf-oauth-identity-assertion-authz-grant-04 section
 // 4.4: the assertion MUST be an ID-JAG issued by a trusted external IdP
 // Authorization Server.
 //
 //nolint:gocyclo,funlen // linear RFC-ordered validation chain; each guard is a protocol requirement
-func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+func (h jwtBearerGrantHandler) handle(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 	grant := req.GetJwtBearer()
 
@@ -67,7 +117,7 @@ func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *f
 
 	// The service must be wired with an ID-JAG verifier to honor this
 	// grant; fail closed otherwise.
-	if s.idjagVerifier == nil {
+	if h.idjagVerifier == nil {
 		res.Error = rfcerrors.UnsupportedGrantType().Build()
 		return res, fmt.Errorf("ID-JAG verifier is not configured on this authorization server")
 	}
@@ -76,7 +126,7 @@ func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *f
 	// issuer, aud == local issuer, temporal validity, REQUIRED claims)
 	// and its binding to this request's client authentication and DPoP
 	// proof.
-	claims, err := s.verifyIDJAGAssertion(ctx, client, req, grant.Assertion)
+	claims, err := h.verifyIDJAGAssertion(ctx, client, req, grant.Assertion)
 	if err != nil {
 		if res.Error == nil {
 			res.Error = rfcerrors.InvalidGrant().Build()
@@ -93,7 +143,7 @@ func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *f
 		return res, fmt.Errorf("multiple resource indicators are not supported (RFC 8707 section 3)")
 	}
 	for _, resourceURI := range claims.Resource {
-		if _, errRes := s.resources.GetByURI(ctx, resourceURI); errRes != nil {
+		if _, errRes := h.resources.GetByURI(ctx, resourceURI); errRes != nil {
 			if errors.Is(errRes, storage.ErrNotFound) {
 				res.Error = rfcerrors.InvalidTarget().Build()
 				return res, fmt.Errorf("unknown resource indicator '%s'", resourceURI)
@@ -103,7 +153,7 @@ func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *f
 		}
 	}
 	if len(claims.Resource) == 0 && claims.Aud != "" {
-		if _, errAud := s.resources.GetByURI(ctx, claims.Aud); errAud != nil {
+		if _, errAud := h.resources.GetByURI(ctx, claims.Aud); errAud != nil {
 			if errors.Is(errAud, storage.ErrNotFound) {
 				res.Error = rfcerrors.InvalidTarget().Build()
 				return res, fmt.Errorf("unknown audience '%s'", claims.Aud)
@@ -126,7 +176,7 @@ func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *f
 	if len(claims.Resource) > 0 {
 		meta.Audience = claims.Resource[0]
 	}
-	if errNarrow := s.narrowIDJAGAuthorization(req, claims, meta); errNarrow != nil {
+	if errNarrow := narrowIDJAGAuthorization(req, claims, meta); errNarrow != nil {
 		if res.Error == nil {
 			res.Error = rfcerrors.InvalidScope().Build()
 		}
@@ -135,7 +185,7 @@ func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *f
 
 	// Generate the access token, DPoP-bound to the presented proof key
 	// (solid posture: sender-constrained tokens).
-	at, err := s.generateAccessToken(ctx, client, meta, req.TokenConfirmation)
+	at, err := mintAccessToken(ctx, h.accessTokenGen, h.tokens, client, meta, req.TokenConfirmation)
 	if err != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to generate access token: %w", err)
@@ -160,7 +210,7 @@ func (s *service) jwtBearer(ctx context.Context, client *clientv1.Client, req *f
 // the granted scope and authorization_details but never widen them. On
 // failure it assigns the protocol error to the response and returns its
 // cause.
-func (s *service) narrowIDJAGAuthorization(req *flowv1.TokenRequest, claims *tokenv1.IdentityAssertionJWTAuthorizationGrant, meta *tokenv1.TokenMeta) error {
+func narrowIDJAGAuthorization(req *flowv1.TokenRequest, claims *tokenv1.IdentityAssertionJWTAuthorizationGrant, meta *tokenv1.TokenMeta) error {
 	// Authorization details: a request may narrow but never widen.
 	if len(req.AuthorizationDetails) > 0 {
 		if err := validateAuthorizationDetailsSubset(req.AuthorizationDetails, claims.AuthorizationDetails); err != nil {
@@ -201,9 +251,9 @@ func scopeOf(claims *tokenv1.IdentityAssertionJWTAuthorizationGrant) string {
 // the authenticated client), and DPoP key binding (cnf.jkt equals the
 // presented proof thumbprint). On failure the caller assigns the protocol
 // error; the cause is returned here.
-func (s *service) verifyIDJAGAssertion(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, assertion string) (*tokenv1.IdentityAssertionJWTAuthorizationGrant, error) {
+func (h jwtBearerGrantHandler) verifyIDJAGAssertion(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, assertion string) (*tokenv1.IdentityAssertionJWTAuthorizationGrant, error) {
 	// draft section 4.4.1: profile validation of the ID-JAG.
-	claims, err := s.idjagVerifier.Verify(ctx, assertion)
+	claims, err := h.idjagVerifier.Verify(ctx, assertion)
 	if err != nil {
 		return nil, fmt.Errorf("invalid ID-JAG assertion: %w", err)
 	}

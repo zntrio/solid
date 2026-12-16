@@ -1,5 +1,5 @@
 Reference certification for docs/COMPLIANCE_REPORT.md
-Date: 2026-10-14  Tree: 18f052d13bfc5054a7ea0a81a794b5883b781d0e (clean)
+Date: 2026-10-14  Tree: bc8695406999afccd60b683c536e8d83933b57e7 (DIRTY)
 
 Procedure (per Appendix B of the report):
  1. every `file.go:line` reference -> tracked file, line within bounds, non-blank target lines
@@ -10,9 +10,9 @@ Procedure (per Appendix B of the report):
  5. Appendix A checksums recomputed (see report Appendix A)
 
 RESULTS
- code references checked :  644   failures: 0
- Go test names checked   :  356   failures: 0   (family matches: 4)
- Quint references checked:   84   failures: 0
- quoted fragments checked:  793   failures: 0   (RFC-text: 611, Go/Quint-source: 105, _test.go literals: 0, file/test-refs: 4, repo docs: 73, narrative: 0)
+ code references checked :  650   failures: 0
+ Go test names checked   :  359   failures: 0   (family matches: 4)
+ Quint references checked:   87   failures: 0
+ quoted fragments checked:  797   failures: 0   (RFC-text: 614, Go/Quint-source: 105, _test.go literals: 0, file/test-refs: 4, repo docs: 74, narrative: 0)
 
 ALL REFERENCES CERTIFIED — zero failures.

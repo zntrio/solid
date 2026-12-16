@@ -25,32 +25,47 @@
 // HPKE-*-KE: the CEK is HPKE-encrypted with the Recipient_structure
 // info, the content layer is A128GCM/A256GCM).
 //
-// Supported algorithm suites (draft Tables 1 and 2), all resolved from
-// crypto/hpke and crypto/ecdh:
+// Supported algorithm suites (draft Tables 1 and 2, plus the PQ/PQ-T
+// suites of draft-ietf-jose-hpke-pq-pqt section 5), all resolved from
+// crypto/hpke, crypto/ecdh and crypto/mlkem:
 //
 //	alg        KEM                        KDF         AEAD             mode
 //	HPKE-0     DHKEM(P-256, HKDF-SHA256)  HKDF-SHA256 AES-128-GCM      Integrated
 //	HPKE-1     DHKEM(P-384, HKDF-SHA384)  HKDF-SHA384 AES-256-GCM      Integrated
 //	HPKE-2     DHKEM(P-521, HKDF-SHA512)  HKDF-SHA512 AES-256-GCM      Integrated
 //	HPKE-3     DHKEM(X25519, HKDF-SHA256) HKDF-SHA256 AES-128-GCM      Integrated
-//	HPKE-4     DHKEM(X25519, HKDF-SHA256) HKDF-SHA256 ChaCha20-Poly1305 Integrated
+//	HPKE-4     DHKEM(X25519, HKDF-SHA256) HKDF-SHA256 ChaCha20Poly1305 Integrated
 //	HPKE-7     DHKEM(P-256, HKDF-SHA256)  HKDF-SHA256 AES-256-GCM      Integrated
+//	HPKE-8     MLKEM768-P256               SHAKE256    AES-256-GCM      Integrated
+//	HPKE-9     MLKEM768-X25519             SHAKE256    AES-256-GCM      Integrated
+//	HPKE-10    MLKEM1024-P384              SHAKE256    AES-256-GCM      Integrated
+//	HPKE-12    ML-KEM-768                  SHAKE256    AES-256-GCM      Integrated
+//	HPKE-13    ML-KEM-1024                 SHAKE256    AES-256-GCM      Integrated
 //	HPKE-0-KE  DHKEM(P-256, HKDF-SHA256)  HKDF-SHA256 AES-128-GCM      KeyEnc
 //	HPKE-1-KE  DHKEM(P-384, HKDF-SHA384)  HKDF-SHA384 AES-256-GCM      KeyEnc
 //	HPKE-2-KE  DHKEM(P-521, HKDF-SHA512)  HKDF-SHA512 AES-256-GCM      KeyEnc
 //	HPKE-3-KE  DHKEM(X25519, HKDF-SHA256) HKDF-SHA256 AES-128-GCM      KeyEnc
 //	HPKE-7-KE  DHKEM(P-256, HKDF-SHA256)  HKDF-SHA256 AES-256-GCM      KeyEnc
+//	HPKE-8-KE  MLKEM768-P256               SHAKE256    AES-256-GCM      KeyEnc
+//	HPKE-9-KE  MLKEM768-X25519             SHAKE256    AES-256-GCM      KeyEnc
+//	HPKE-10-KE MLKEM1024-P384              SHAKE256    AES-256-GCM      KeyEnc
+//	HPKE-12-KE ML-KEM-768                  SHAKE256    AES-256-GCM      KeyEnc
+//	HPKE-13-KE ML-KEM-1024                 SHAKE256    AES-256-GCM      KeyEnc
 //
-// X448-based suites (HPKE-5, HPKE-6, HPKE-5-KE, HPKE-6-KE) are not
-// supported: the standard library crypto/ecdh package has no X448, and
-// requesting those algorithms returns an explicit error naming the
-// limitation rather than silently omitting them.
+// X448-based suites (HPKE-5, HPKE-6, HPKE-5-KE, HPKE-6-KE) and the
+// ML-KEM-512-based suites (HPKE-11, HPKE-11-KE) are not supported: the
+// standard library crypto/ecdh package has no X448 and the crypto/mlkem
+// package has no ML-KEM-512, and requesting those algorithms returns an
+// explicit error naming the limitation rather than silently omitting
+// them. The PQ suites take AKP JWK keys carrying the raw KEM key
+// material (draft-ietf-jose-hpke-pq-pqt section 5).
 //
 // Security notes:
 //
 //   - Key separation (draft section 10.1): recipient keys MUST be
 //     dedicated encryption keys (use=enc) on the curve of the chosen
-//     suite; the encrypter rejects signing keys and curve mismatches.
+//     suite (AKP keys for the PQ suites); the encrypter rejects signing
+//     keys and curve mismatches.
 //
 //   - JWS/JWE disambiguation (draft section 8): a JWE using Integrated
 //     Encryption has no enc header member, so the RFC 7516 section 9

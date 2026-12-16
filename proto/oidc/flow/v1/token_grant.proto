@@ -55,10 +55,14 @@ message GrantAuthorizationCode {
 }
 
 message GrantRefreshToken {
-  // REQUIRED. The refresh token to exchange.
+  // REQUIRED. The refresh token to exchange. The bound matches the
+  // introspection and revocation token bounds: opaque token values
+  // issued by the authorization server — including HPKE-encrypted
+  // tokens whose PQ/PQ-T suites carry multi-kilobyte key material
+  // (draft-ietf-jose-hpke-pq-pqt) — must fit.
   string refresh_token = 1 [(buf.validate.field).string = {
     min_len: 1
-    max_len: 2048
+    max_len: 8192
   }];
 }
 

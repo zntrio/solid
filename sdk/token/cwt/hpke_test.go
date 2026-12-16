@@ -50,7 +50,8 @@ func (noopCoseVerifier) Claims(_ context.Context, _ string, _ any) error {
 func (noopCoseVerifier) ContentType() string { return "NOOP" }
 
 // coseTestKeys generates an ES256 COSE signing key pair and an HPKE
-// recipient key pair for the given suite curve, exported as JWKs.
+// recipient key pair for the given suite (an ecdh key on the suite curve,
+// or raw KEM key material for PQ suites), exported as JWKs.
 type coseTestKeys struct {
 	signingPrivate jwk.Key
 	signingPublic  jwk.Set
@@ -76,12 +77,23 @@ func newCoseTestKeys(t *testing.T, alg int64) *coseTestKeys {
 	signingSet := jwk.NewSet()
 	require.NoError(t, signingSet.AddKey(signingPub))
 
-	// HPKE recipient key on the suite curve: generate the ecdh key
-	// directly (jwx imports ecdh keys, not crypto/hpke ones).
-	ecdhPriv, err := suite.Curve.GenerateKey(rand.Reader)
-	require.NoError(t, err, "unable to generate encryption key")
-	encPrivate, err := jwxjwk.Import(ecdhPriv)
-	require.NoError(t, err)
+	// HPKE recipient key: an ecdh key on the suite curve for classical
+	// suites (jwx imports ecdh keys, not crypto/hpke ones), raw KEM key
+	// material (AKP JWK) for PQ suites.
+	var encPrivate jwk.Key
+	if suite.Curve == nil {
+		kemKey, err := suite.KEM.GenerateKey()
+		require.NoError(t, err, "unable to generate PQ encryption key")
+		privBytes, err := kemKey.Bytes()
+		require.NoError(t, err, "unable to serialize PQ encryption key")
+		encPrivate, err = jwk.NewHPKEKey(suite.Label, kemKey.PublicKey().Bytes(), privBytes)
+		require.NoError(t, err, "unable to build PQ encryption JWK")
+	} else {
+		ecdhPriv, err := suite.Curve.GenerateKey(rand.Reader)
+		require.NoError(t, err, "unable to generate encryption key")
+		encPrivate, err = jwxjwk.Import(ecdhPriv)
+		require.NoError(t, err)
+	}
 	require.NoError(t, encPrivate.Set(jwk.KeyIDKey, "test-encryption-key"))
 	require.NoError(t, encPrivate.Set(jwk.KeyUsageKey, "enc"))
 	encSet := jwk.NewSet()
@@ -239,6 +251,18 @@ func TestCoseHPKERoundTripAllSuites(t *testing.T) {
 		{AlgHPKE2KE, CoseAlgA256GCM},
 		{AlgHPKE3KE, CoseAlgA128GCM},
 		{AlgHPKE7KE, CoseAlgA256GCM},
+		// PQ/PQ-T suites (draft-ietf-cose-hpke-pq-pqt); the KE content
+		// algorithm A256GCM matches the draft's own KE examples.
+		{AlgHPKE8, 0},
+		{AlgHPKE9, 0},
+		{AlgHPKE10, 0},
+		{AlgHPKE12, 0},
+		{AlgHPKE13, 0},
+		{AlgHPKE8KE, CoseAlgA256GCM},
+		{AlgHPKE9KE, CoseAlgA256GCM},
+		{AlgHPKE10KE, CoseAlgA256GCM},
+		{AlgHPKE12KE, CoseAlgA256GCM},
+		{AlgHPKE13KE, CoseAlgA256GCM},
 	} {
 		name := joseLabelOfCoseAlg(tc.alg)
 		if tc.contentAlg != 0 {
@@ -278,6 +302,8 @@ func TestCoseHPKEEncrypterRejectsUnknownAlgs(t *testing.T) {
 		{44, "X448"},
 		{51, "X448"},
 		{52, "X448"},
+		{60, "ML-KEM-512"},
+		{61, "ML-KEM-512"},
 		{50, "unknown"},
 		{-37, "unknown"},
 	}
@@ -470,7 +496,7 @@ func TestCoseHPKETokenAdapterSurface(t *testing.T) {
 // TestSupportedCoseHPKEAlgorithms verifies the registry surface.
 func TestSupportedCoseHPKEAlgorithms(t *testing.T) {
 	algs := SupportedCoseHPKEAlgorithms()
-	require.Len(t, algs, 11)
+	require.Len(t, algs, 21)
 	for i := 1; i < len(algs); i++ {
 		assert.Less(t, algs[i-1], algs[i], "algorithms must be sorted")
 	}

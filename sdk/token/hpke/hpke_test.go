@@ -115,12 +115,18 @@ func TestDraftVectors(t *testing.T) {
 		t.Fatal("no vectors loaded")
 	}
 
+	// The registry may grow beyond the vector file's coverage (the PQ
+	// suites of draft-ietf-jose-hpke-pq-pqt have no entries in this
+	// classical file): the expectation is the number of vectors in the
+	// file whose alg is supported, counted while iterating.
+	supported := 0
 	decrypted := 0
 	for _, v := range vectors {
 		if !algSupported(v.Alg) {
 			continue
 		}
-		t.Run(v.Alg, func(t *testing.T) {
+		supported++
+		if t.Run(v.Alg, func(t *testing.T) {
 			verifier := Verifier(func(context.Context) (jwk.Set, error) {
 				return keySetFromVector(t, v), nil
 			}, noopVerifier{})
@@ -141,11 +147,12 @@ func TestDraftVectors(t *testing.T) {
 			if alg != v.Alg {
 				t.Fatalf("alg mismatch: expected %q, got %q", v.Alg, alg)
 			}
-		})
-		decrypted++
+		}) {
+			decrypted++
+		}
 	}
-	if decrypted != len(supportedVectorAlgs) {
-		t.Fatalf("expected %d supported-suite vectors, decrypted %d", len(supportedVectorAlgs), decrypted)
+	if decrypted != supported {
+		t.Fatalf("expected %d supported-suite vectors, decrypted %d", supported, decrypted)
 	}
 }
 
@@ -158,7 +165,8 @@ func algSupported(alg string) bool {
 // -----------------------------------------------------------------------------
 
 // testKeys generates an ES256 signing key pair and an HPKE recipient key
-// pair for the given curve, exported as JWKs.
+// pair for the given suite (an ecdh key on the suite curve, or raw KEM key
+// material for PQ suites), exported as JWKs.
 type testKeys struct {
 	signingPrivate jwk.Key
 	signingPublic  jwk.Set
@@ -194,14 +202,31 @@ func newTestKeys(t *testing.T, alg string) *testKeys {
 		t.Fatalf("unable to add signing public key: %v", err)
 	}
 
-	// HPKE recipient key on the suite curve
-	ecdhPriv, err := s.Curve.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatalf("unable to generate encryption key: %v", err)
-	}
-	encPrivate, err := jwxjwk.Import(ecdhPriv)
-	if err != nil {
-		t.Fatalf("unable to import encryption key: %v", err)
+	// HPKE recipient key: an ecdh key on the suite curve for classical
+	// suites, raw KEM key material (AKP JWK) for PQ suites.
+	var encPrivate jwk.Key
+	if s.Curve == nil {
+		kemKey, err := s.KEM.GenerateKey()
+		if err != nil {
+			t.Fatalf("unable to generate PQ encryption key: %v", err)
+		}
+		privBytes, err := kemKey.Bytes()
+		if err != nil {
+			t.Fatalf("unable to serialize PQ encryption key: %v", err)
+		}
+		encPrivate, err = jwk.NewHPKEKey(s.Label, kemKey.PublicKey().Bytes(), privBytes)
+		if err != nil {
+			t.Fatalf("unable to build PQ encryption JWK: %v", err)
+		}
+	} else {
+		ecdhPriv, err := s.Curve.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatalf("unable to generate encryption key: %v", err)
+		}
+		encPrivate, err = jwxjwk.Import(ecdhPriv)
+		if err != nil {
+			t.Fatalf("unable to import encryption key: %v", err)
+		}
 	}
 	if err := encPrivate.Set(jwk.KeyIDKey, "test-encryption-key"); err != nil {
 		t.Fatalf("unable to set encryption kid: %v", err)
@@ -329,6 +354,8 @@ func TestEncrypterRejectsUnknownAlgs(t *testing.T) {
 		{"HPKE-6", "X448"},
 		{"HPKE-5-KE", "X448"},
 		{"HPKE-6-KE", "X448"},
+		{"HPKE-11", "ML-KEM-512"},
+		{"HPKE-11-KE", "ML-KEM-512"},
 		{"HPKE-4-KE", "not registered"},
 		{"RSA-OAEP", "unknown"},
 		{"", "unknown"},
@@ -669,8 +696,8 @@ func TestContentType(t *testing.T) {
 // TestSupportedAlgorithms verifies the registry surface.
 func TestSupportedAlgorithms(t *testing.T) {
 	algs := SupportedAlgorithms()
-	if len(algs) != 11 {
-		t.Fatalf("expected 11 supported algorithms, got %d", len(algs))
+	if len(algs) != 21 {
+		t.Fatalf("expected 21 supported algorithms, got %d", len(algs))
 	}
 	for i := 1; i < len(algs); i++ {
 		if algs[i-1] >= algs[i] {

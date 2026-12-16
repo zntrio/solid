@@ -28,9 +28,10 @@ import (
 	"zntr.io/solid/sdk/hpke"
 )
 
-// Supported JWE "alg" values (draft-ietf-jose-hpke-encrypt-22 section 5.1
-// and 6.2, Table 3), re-exported from the mechanism package for strategy
-// assemblies.
+// Supported JWE "alg" values (draft-ietf-jose-hpke-encrypt-22 sections
+// 5.1 and 6.2, Table 3, plus the PQ/PQ-T suites of
+// draft-ietf-jose-hpke-pq-pqt section 5), re-exported from the mechanism
+// package for strategy assemblies.
 const (
 	// HPKE0 is DHKEM(P-256, HKDF-SHA256) + HKDF-SHA256 + AES-128-GCM,
 	// Integrated Encryption.
@@ -65,6 +66,36 @@ const (
 	// HPKE7KE is DHKEM(P-256, HKDF-SHA256) + HKDF-SHA256 + AES-256-GCM,
 	// Key Encryption.
 	HPKE7KE = hpke.HPKE7KE
+	// HPKE8 is MLKEM768-P256 + SHAKE256 + AES-256-GCM, Integrated
+	// Encryption (draft-ietf-jose-hpke-pq-pqt).
+	HPKE8 = hpke.HPKE8
+	// HPKE9 is MLKEM768-X25519 + SHAKE256 + AES-256-GCM, Integrated
+	// Encryption (draft-ietf-jose-hpke-pq-pqt).
+	HPKE9 = hpke.HPKE9
+	// HPKE10 is MLKEM1024-P384 + SHAKE256 + AES-256-GCM, Integrated
+	// Encryption (draft-ietf-jose-hpke-pq-pqt).
+	HPKE10 = hpke.HPKE10
+	// HPKE12 is ML-KEM-768 + SHAKE256 + AES-256-GCM, Integrated
+	// Encryption (draft-ietf-jose-hpke-pq-pqt).
+	HPKE12 = hpke.HPKE12
+	// HPKE13 is ML-KEM-1024 + SHAKE256 + AES-256-GCM, Integrated
+	// Encryption (draft-ietf-jose-hpke-pq-pqt).
+	HPKE13 = hpke.HPKE13
+	// HPKE8KE is MLKEM768-P256 + SHAKE256 + AES-256-GCM, Key Encryption
+	// (draft-ietf-jose-hpke-pq-pqt).
+	HPKE8KE = hpke.HPKE8KE
+	// HPKE9KE is MLKEM768-X25519 + SHAKE256 + AES-256-GCM, Key
+	// Encryption (draft-ietf-jose-hpke-pq-pqt).
+	HPKE9KE = hpke.HPKE9KE
+	// HPKE10KE is MLKEM1024-P384 + SHAKE256 + AES-256-GCM, Key
+	// Encryption (draft-ietf-jose-hpke-pq-pqt).
+	HPKE10KE = hpke.HPKE10KE
+	// HPKE12KE is ML-KEM-768 + SHAKE256 + AES-256-GCM, Key Encryption
+	// (draft-ietf-jose-hpke-pq-pqt).
+	HPKE12KE = hpke.HPKE12KE
+	// HPKE13KE is ML-KEM-1024 + SHAKE256 + AES-256-GCM, Key Encryption
+	// (draft-ietf-jose-hpke-pq-pqt).
+	HPKE13KE = hpke.HPKE13KE
 )
 
 // Content-encryption algorithm identifiers usable as the "enc" header

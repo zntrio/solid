@@ -27,12 +27,15 @@ import (
 	"zntr.io/solid/sdk/jwk"
 )
 
-// COSE-HPKE algorithm identifiers (draft-ietf-cose-hpke-27 section 7.2,
-// IANA COSE Algorithms registry), re-exported from the mechanism package
-// for strategy assemblies. The identifiers map to the same HPKE
-// ciphersuites as the JWE labels: every stdlib-supported suite
-// (P-256/P-384/P-521/X25519 KEMs) is available; X448-based suites are
-// rejected by the shared registry.
+// COSE-HPKE algorithm identifiers (draft-ietf-cose-hpke-27 section 7.2
+// and draft-ietf-cose-hpke-pq-pqt section 7, IANA COSE Algorithms
+// registry), re-exported from the mechanism package for strategy
+// assemblies. The identifiers map to the same HPKE ciphersuites as the
+// JWE labels: every stdlib-supported suite (P-256/P-384/P-521/X25519 and
+// the ML-KEM KEMs) is available; X448- and ML-KEM-512-based suites are
+// rejected by the shared registry. The PQ identifiers are IANA-TBD: the
+// values are the ones assumed by the draft and pinned pending the IANA
+// assignment.
 const (
 	// AlgHPKE0 is HPKE-0: Integrated Encryption, DHKEM(P-256, HKDF-SHA256),
 	// HKDF-SHA256, AES-128-GCM.
@@ -67,6 +70,46 @@ const (
 	// AlgHPKE7KE is HPKE-7-KE: Key Encryption, DHKEM(P-256, HKDF-SHA256),
 	// HKDF-SHA256, AES-256-GCM.
 	AlgHPKE7KE = hpke.COSEHPKE7KE
+	// AlgHPKE8 is HPKE-8: Integrated Encryption, MLKEM768-P256,
+	// SHAKE256, AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is
+	// assumed pending the IANA assignment.
+	AlgHPKE8 = hpke.COSEHPKE8
+	// AlgHPKE8KE is HPKE-8-KE: Key Encryption, MLKEM768-P256, SHAKE256,
+	// AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is assumed
+	// pending the IANA assignment.
+	AlgHPKE8KE = hpke.COSEHPKE8KE
+	// AlgHPKE9 is HPKE-9: Integrated Encryption, MLKEM768-X25519,
+	// SHAKE256, AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is
+	// assumed pending the IANA assignment.
+	AlgHPKE9 = hpke.COSEHPKE9
+	// AlgHPKE9KE is HPKE-9-KE: Key Encryption, MLKEM768-X25519,
+	// SHAKE256, AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is
+	// assumed pending the IANA assignment.
+	AlgHPKE9KE = hpke.COSEHPKE9KE
+	// AlgHPKE10 is HPKE-10: Integrated Encryption, MLKEM1024-P384,
+	// SHAKE256, AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is
+	// assumed pending the IANA assignment.
+	AlgHPKE10 = hpke.COSEHPKE10
+	// AlgHPKE10KE is HPKE-10-KE: Key Encryption, MLKEM1024-P384,
+	// SHAKE256, AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is
+	// assumed pending the IANA assignment.
+	AlgHPKE10KE = hpke.COSEHPKE10KE
+	// AlgHPKE12 is HPKE-12: Integrated Encryption, ML-KEM-768, SHAKE256,
+	// AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is assumed
+	// pending the IANA assignment.
+	AlgHPKE12 = hpke.COSEHPKE12
+	// AlgHPKE12KE is HPKE-12-KE: Key Encryption, ML-KEM-768, SHAKE256,
+	// AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is assumed
+	// pending the IANA assignment.
+	AlgHPKE12KE = hpke.COSEHPKE12KE
+	// AlgHPKE13 is HPKE-13: Integrated Encryption, ML-KEM-1024,
+	// SHAKE256, AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is
+	// assumed pending the IANA assignment.
+	AlgHPKE13 = hpke.COSEHPKE13
+	// AlgHPKE13KE is HPKE-13-KE: Key Encryption, ML-KEM-1024, SHAKE256,
+	// AES-256-GCM (draft-ietf-cose-hpke-pq-pqt). The value is assumed
+	// pending the IANA assignment.
+	AlgHPKE13KE = hpke.COSEHPKE13KE
 )
 
 // COSE-HPKE header parameter labels (draft section 7.3, IANA COSE Header

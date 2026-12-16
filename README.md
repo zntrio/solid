@@ -156,6 +156,8 @@ Conformance detail with executed test proof lives in [`docs/COMPLIANCE_REPORT.md
 | [draft-ietf-jose-pq-composite-sigs-07](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/) + [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) — Composite ML-DSA | PQ/T hybrid signatures: ML-DSA-44/65/87 × ES256/ES384/Ed25519; pure ML-DSA removed |
 | [draft-ietf-jose-hpke-encrypt-22](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-encrypt/) — HPKE with JWE | Integrated + Key Encryption modes |
 | [draft-ietf-cose-hpke-27](https://datatracker.ietf.org/doc/draft-ietf-cose-hpke/) — HPKE with COSE | Shared ciphersuite registry with the JWE strategy |
+| [draft-ietf-jose-hpke-pq-pqt-02](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-pq-pqt/) — PQ/PQ-T HPKE with JWE | ML-KEM-768/1024 + PQ/T hybrid suites (HPKE-8…HPKE-13-KE); AKP JWK keys; ML-KEM-512 rejected |
+| [draft-ietf-cose-hpke-pq-pqt-01](https://datatracker.ietf.org/doc/draft-ietf-cose-hpke-pq-pqt/) — PQ/PQ-T HPKE with COSE | Shared ciphersuite registry with the JWE strategy; COSE values 54–65 pinned (IANA assignment TBD) |
 | Reference tokens | Random string, signed UUID (verifiable) |
 
 #### Privacy and selective disclosure

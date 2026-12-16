@@ -119,7 +119,11 @@ func (x *GrantAuthorizationCode) GetDpopJkt() string {
 
 type GrantRefreshToken struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. The refresh token to exchange.
+	// REQUIRED. The refresh token to exchange. The bound matches the
+	// introspection and revocation token bounds: opaque token values
+	// issued by the authorization server — including HPKE-encrypted
+	// tokens whose PQ/PQ-T suites carry multi-kilobyte key material
+	// (draft-ietf-jose-hpke-pq-pqt) — must fit.
 	RefreshToken  string `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -472,7 +476,7 @@ const file_oidc_flow_v1_token_grant_proto_rawDesc = "" +
 	"\t_dpop_jkt\"D\n" +
 	"\x11GrantRefreshToken\x12/\n" +
 	"\rrefresh_token\x18\x01 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\x80\x10R\frefreshToken\"g\n" +
+	"\xbaH\ar\x05\x10\x01\x18\x80@R\frefreshToken\"g\n" +
 	"\x0fGrantDeviceCode\x12+\n" +
 	"\vdevice_code\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\n" +

@@ -52,15 +52,17 @@ type Key = jwxjwk.Key
 // import jwx directly.
 type Set = jwxjwk.Set
 
-// Parse parses a JWK or JWKS JSON document into a Set. AKP entries (PQ/T
-// composite ML-DSA keys, draft-ietf-jose-pq-composite-sigs) are not
-// supported by jwx and are decoded by the native composite AKP parser;
-// sets may mix AKP and standard entries. Standard entries remain strictly
-// parsed.
+// Parse parses a JWK or JWKS JSON document into a Set. AKP entries are not
+// supported by jwx and are decoded by the native AKP parsers: HPKE
+// ciphersuite keys (draft-ietf-jose-hpke-pq-pqt) by ParseHPKEJWK and PQ/T
+// composite signature keys (draft-ietf-jose-pq-composite-sigs) by
+// ParseCompositeJWK; sets may mix AKP and standard entries. Standard
+// entries remain strictly parsed.
 func Parse(data []byte) (Set, error) {
 	// Detect the document shape first.
 	var probe struct {
 		Kty  string            `json:"kty"`
+		Alg  string            `json:"alg"`
 		Keys []json.RawMessage `json:"keys"`
 	}
 	if err := json.Unmarshal(data, &probe); err != nil {
@@ -83,8 +85,14 @@ func Parse(data []byte) (Set, error) {
 		return set, nil
 
 	case probe.Kty == akpKty:
-		// Single AKP key.
-		k, err := ParseCompositeJWK(data)
+		// Single AKP key: HPKE ciphersuite or PQ/T composite family.
+		var k Key
+		var err error
+		if isHPKEAlg(probe.Alg) {
+			k, err = ParseHPKEJWK(data)
+		} else {
+			k, err = ParseCompositeJWK(data)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -100,16 +108,20 @@ func Parse(data []byte) (Set, error) {
 	}
 }
 
-// parseSingleKey decodes one key entry, routing AKP to the native
-// composite parser.
+// parseSingleKey decodes one key entry, routing AKP to the native AKP
+// parsers (HPKE ciphersuite or PQ/T composite).
 func parseSingleKey(entry []byte) (Key, error) {
 	var ktyProbe struct {
 		Kty string `json:"kty"`
+		Alg string `json:"alg"`
 	}
 	if err := json.Unmarshal(entry, &ktyProbe); err != nil {
 		return nil, fmt.Errorf("unable to parse key entry: %w", err)
 	}
 	if ktyProbe.Kty == akpKty {
+		if isHPKEAlg(ktyProbe.Alg) {
+			return ParseHPKEJWK(entry)
+		}
 		return ParseCompositeJWK(entry)
 	}
 	k, err := jwxjwk.ParseKey(entry)

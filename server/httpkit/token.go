@@ -42,12 +42,21 @@ const bearerTokenType = "Bearer"
 // dpopTokenType is the token type for DPoP-bound access tokens (RFC 9449 §6).
 const dpopTokenType = "DPoP"
 
+// naTokenType is the token type for issued security tokens that are not
+// OAuth access tokens (RFC 8693 section 2.2.1 l.461: "N_A" — not
+// applicable, e.g. token-exchange ID-JAG / ID-Token mints).
+const naTokenType = "N_A"
+
 // tokenEndpointResponse is the successful token endpoint JSON body
 // (draft-ietf-oauth-v2-1-16 §3.2.2.1).
 type tokenEndpointResponse struct {
-	AccessToken          string                         `json:"access_token"`
-	ExpiresIn            uint64                         `json:"expires_in"`
-	TokenType            string                         `json:"token_type"`
+	AccessToken string `json:"access_token"`
+	ExpiresIn   uint64 `json:"expires_in"`
+	TokenType   string `json:"token_type"`
+	// RFC 8693 section 2.2.1: issued_token_type identifies the
+	// representation of the issued security token; rendered whenever the
+	// grant sets it (token exchange grants always do).
+	IssuedTokenType      string                         `json:"issued_token_type,omitempty"`
 	RefreshToken         string                         `json:"refresh_token,omitempty"`
 	Scope                string                         `json:"scope"`
 	AuthorizationDetails []*tokenv1.AuthorizationDetail `json:"authorization_details,omitempty"`
@@ -171,12 +180,20 @@ func buildTokenRequest(issuer string, r *http.Request, client *clientv1.Client) 
 	return msg, nil
 }
 
-// tokenResponseType resolves the token_type of an issued access token:
-// RFC 9449 section 6 — DPoP-bound tokens (cnf.jkt set at mint time) MUST
-// signal "DPoP", everything else is "Bearer".
+// tokenResponseType resolves the token_type of an issued token: RFC 9449
+// section 6 — DPoP-bound access tokens (cnf.jkt set at mint time) MUST
+// signal "DPoP"; RFC 8693 section 2.2.1 l.461 — a security token that
+// is not an access token signals "N_A" ("not applicable"); everything
+// else is "Bearer".
 func tokenResponseType(at *tokenv1.Token) string {
-	if at != nil && at.Confirmation != nil && at.Confirmation.Jkt != "" {
+	if at == nil {
+		return bearerTokenType
+	}
+	if at.Confirmation != nil && at.Confirmation.Jkt != "" {
 		return dpopTokenType
+	}
+	if at.TokenType != tokenv1.TokenType_TOKEN_TYPE_ACCESS_TOKEN {
+		return naTokenType
 	}
 	return bearerTokenType
 }
@@ -200,6 +217,11 @@ func writeTokenResponse(w http.ResponseWriter, res *flowv1.TokenResponse) {
 		AccessToken: res.AccessToken.Value,
 		TokenType:   tokenResponseType(res.AccessToken),
 		Scope:       res.AccessToken.Metadata.Scope,
+	}
+	// RFC 8693 section 2.2.1: issued_token_type travels whenever the
+	// grant set it (token exchange; omitted for the other grants).
+	if res.IssuedTokenType != nil {
+		jsonResponse.IssuedTokenType = *res.IssuedTokenType
 	}
 	// expires_in floors at zero: an already-expired token must not
 	// underflow into a huge unsigned lifetime.

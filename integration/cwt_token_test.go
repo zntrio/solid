@@ -36,7 +36,6 @@ import (
 	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/token/cwt"
 	"zntr.io/solid/sdk/token/verifiable"
-	"zntr.io/solid/server/services/token"
 	"zntr.io/solid/server/storage/inmemory"
 )
 
@@ -95,7 +94,7 @@ func TestCWTTokensRoundTripThroughTokenService(t *testing.T) {
 	deviceSessions := inmemory.DeviceCodeSessions(storageKey)
 	backchannelSessions := inmemory.BackchannelAuthenticationSessions(storageKey)
 	cleanupStores(t, authSessions, deviceSessions, backchannelSessions)
-	tokenz := token.New(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+	tokenz := newAllGrantsService(t, fullDeps(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources))
 
 	// Register a confidential client_credentials client.
 	clientID, err := clients.Register(ctx, &clientv1.Client{
@@ -167,7 +166,7 @@ func TestCWTRefreshTokenIssuedAsCWT(t *testing.T) {
 	deviceSessions := inmemory.DeviceCodeSessions(storageKey)
 	backchannelSessions := inmemory.BackchannelAuthenticationSessions(storageKey)
 	cleanupStores(t, authSessions, deviceSessions, backchannelSessions)
-	tokenz := token.New(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+	tokenz := newAllGrantsService(t, fullDeps(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources))
 
 	clientID, err := clients.Register(ctx, &clientv1.Client{
 		ClientType:              clientv1.ClientType_CLIENT_TYPE_CONFIDENTIAL,

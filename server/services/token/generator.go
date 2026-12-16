@@ -20,11 +20,14 @@ package token
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"time"
 
 	clientv1 "zntr.io/solid/api/oidc/client/v1"
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	random "zntr.io/solid/sdk/random"
+	sdktoken "zntr.io/solid/sdk/token"
+	"zntr.io/solid/server/storage"
 )
 
 const (
@@ -41,7 +44,10 @@ func newGrantID() string {
 	return random.String(16)
 }
 
-func (s *service) generateAccessToken(ctx context.Context, client *clientv1.Client, meta *tokenv1.TokenMeta, cnf *tokenv1.TokenConfirmation) (*tokenv1.Token, error) {
+// mintAccessToken builds, generates and persists an access token from the
+// given generator and token store (grant handlers close over their own
+// copies of these core deps).
+func mintAccessToken(ctx context.Context, accessTokenGen sdktoken.Generator, tokens storage.Token, client *clientv1.Client, meta *tokenv1.TokenMeta, cnf *tokenv1.TokenConfirmation) (*tokenv1.Token, error) {
 	var err error
 
 	// Create access token spec
@@ -73,7 +79,7 @@ func (s *service) generateAccessToken(ctx context.Context, client *clientv1.Clie
 	}
 
 	// Generate an access token
-	at.Value, err = s.accessTokenGen.Generate(ctx, at)
+	at.Value, err = accessTokenGen.Generate(ctx, at)
 	if err != nil {
 		return nil, fmt.Errorf("unable to generate an accessToken: %w", err)
 	}
@@ -84,7 +90,7 @@ func (s *service) generateAccessToken(ctx context.Context, client *clientv1.Clie
 	}
 
 	// Store the token spec
-	if err := s.tokens.Create(ctx, meta.Issuer, at); err != nil {
+	if err := tokens.Create(ctx, meta.Issuer, at); err != nil {
 		return nil, fmt.Errorf("unable to register access token spec in token storage: %w", err)
 	}
 
@@ -92,7 +98,7 @@ func (s *service) generateAccessToken(ctx context.Context, client *clientv1.Clie
 	return at, nil
 }
 
-func (s *service) generateRefreshToken(ctx context.Context, client *clientv1.Client, meta *tokenv1.TokenMeta, cnf *tokenv1.TokenConfirmation, expiresBy uint64) (*tokenv1.Token, error) {
+func mintRefreshToken(ctx context.Context, refreshTokenGen sdktoken.Generator, tokens storage.Token, client *clientv1.Client, meta *tokenv1.TokenMeta, cnf *tokenv1.TokenConfirmation, expiresBy uint64) (*tokenv1.Token, error) {
 	var err error
 
 	// Create access token spec
@@ -127,7 +133,7 @@ func (s *service) generateRefreshToken(ctx context.Context, client *clientv1.Cli
 	}
 
 	// Generate an access token
-	at.Value, err = s.refreshTokenGen.Generate(ctx, at)
+	at.Value, err = refreshTokenGen.Generate(ctx, at)
 	if err != nil {
 		return nil, fmt.Errorf("unable to generate an refresh token: %w", err)
 	}
@@ -138,10 +144,24 @@ func (s *service) generateRefreshToken(ctx context.Context, client *clientv1.Cli
 	}
 
 	// Store the token spec
-	if err := s.tokens.Create(ctx, meta.Issuer, at); err != nil {
+	if err := tokens.Create(ctx, meta.Issuer, at); err != nil {
 		return nil, fmt.Errorf("unable to register refresh token spec in token storage: %w", err)
 	}
-
 	// No error
 	return at, nil
+}
+
+// isNil reports whether a dependency value is nil, including the typed-nil
+// interface trap (non-nil interface holding a nil concrete pointer).
+func isNil(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() { //nolint:exhaustive // only nilable kinds matter; the rest cannot be nil
+	case reflect.Pointer, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan, reflect.Interface:
+		return rv.IsNil()
+	default:
+		return false
+	}
 }

@@ -28,7 +28,6 @@ import (
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
 	"zntr.io/solid/sdk/token/verifiable"
-	"zntr.io/solid/server/services/token"
 )
 
 // mcpToolResource matches the in-memory MCP tool server resource
@@ -52,11 +51,11 @@ func delegatingHarness(t *testing.T) *harness {
 	h := newHarness(t)
 	accessTokens := verifiable.Token(verifiable.UUIDv7Source(), []byte("integration-at-mac-key"))
 	refreshTokens := verifiable.Token(verifiable.UUIDv7Source(), []byte("integration-rt-mac-key"))
-	h.tokenz = token.NewWithOptions(accessTokens, refreshTokens, h.clients, h.authSessions, h.deviceSessions, h.backchannelSessions, h.tokens, h.resources,
-		token.WithDelegationPolicy(staticTestDelegationPolicy{
-			mcpToolResource: {"mcp-delegation-client"},
-		}),
-	)
+	deps := fullDeps(accessTokens, refreshTokens, h.clients, h.authSessions, h.deviceSessions, h.backchannelSessions, h.tokens, h.resources)
+	deps.DelegationPolicy = staticTestDelegationPolicy{
+		mcpToolResource: {"mcp-delegation-client"},
+	}
+	h.tokenz = newAllGrantsService(t, deps)
 	return h
 }
 

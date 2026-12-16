@@ -412,18 +412,18 @@ func Test_service_clientCredentials(t *testing.T) {
 				tt.prepare(tokens, accessTokens)
 			}
 
-			s := &service{
-				tokens:         tokens,
-				accessTokenGen: accessTokens,
+			h := clientCredentialsGrantHandler{
 				resources:      resources,
+				accessTokenGen: accessTokens,
+				tokens:         tokens,
 			}
-			got, err := s.clientCredentials(tt.args.ctx, tt.args.client, tt.args.req)
+			got, err := h.handle(tt.args.ctx, tt.args.client, tt.args.req)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("service.clientCredentials() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("clientCredentialsGrantHandler.handle() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if diff := cmp.Diff(got, tt.want, cmpOpts...); diff != "" {
-				t.Errorf("service.clientCredentials() res = %s", diff)
+				t.Errorf("clientCredentialsGrantHandler.handle() res = %s", diff)
 			}
 		})
 	}

@@ -20,7 +20,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/mldsa"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -37,6 +36,7 @@ import (
 	"zntr.io/solid/client"
 	exampleenv "zntr.io/solid/examples/internal/exampleenv"
 	"zntr.io/solid/examples/internal/flowlog"
+	"zntr.io/solid/sdk/compsig"
 	"zntr.io/solid/sdk/jwk"
 	random "zntr.io/solid/sdk/random"
 	"zntr.io/solid/sdk/token/jwt"
@@ -50,9 +50,9 @@ const bodyLimiterSize = 5 << 20 // 5 Mb
 
 // -----------------------------------------------------------------------------
 
-func getAttestation(ctx context.Context, pub *mldsa.PublicKey) (string, error) {
+func getAttestation(ctx context.Context, pub *compsig.Key) (string, error) {
 	// Pack the public key as JWK
-	pubJWK, err := jwk.NewMLDSAKeyFromPublic(pub)
+	pubJWK, err := jwk.NewCompositeKeyFromPublic(pub)
 	if err != nil {
 		return "", fmt.Errorf("unable to import client public key: %w", err)
 	}
@@ -95,14 +95,14 @@ func getAttestation(ctx context.Context, pub *mldsa.PublicKey) (string, error) {
 	return string(attestation), nil
 }
 
-func computeClientPOP(priv *mldsa.PrivateKey) (string, error) {
+func computeClientPOP(priv *compsig.Key) (string, error) {
 	now := time.Now().Unix()
 
 	// Build and sign the PoP with the shared SDK signer
 	// (draft-ietf-oauth-attestation-based-client-auth-11 section 5.1:
 	// aud, jti and iat only; typ oauth-client-attestation-pop+jwt; the key
 	// is bound via the attestation cnf claim, so no jwk header here).
-	privJWK, err := jwk.NewMLDSAKey(priv)
+	privJWK, err := jwk.NewCompositeKey(priv)
 	if err != nil {
 		return "", fmt.Errorf("unable to import client key: %w", err)
 	}
@@ -116,7 +116,7 @@ func computeClientPOP(priv *mldsa.PrivateKey) (string, error) {
 		"iat": now,
 		"jti": random.String(8),
 	}
-	raw, err := jwt.ClientAttestationPoPSigner(string(jwk.MLDSA65), func(context.Context) (jwxjwk.Key, error) { //nolint:revive // key provider takes no input
+	raw, err := jwt.ClientAttestationPoPSigner(jwk.MLDSA44Ed25519, func(context.Context) (jwxjwk.Key, error) { //nolint:revive // key provider takes no input
 		return privJWK, nil
 	}).Sign(context.Background(), claims)
 	if err != nil {
@@ -187,13 +187,13 @@ func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Kill, os.Interrupt)
 	defer cancel()
 
-	// Generate client instance key (post-quantum ML-DSA-65)
-	pk, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	// Generate client instance key (PQ/T composite ML-DSA)
+	pk, err := compsig.GenerateKey(compsig.MLDSA44Ed25519)
 	if err != nil {
 		return fmt.Errorf("unable to generate client instance keypair: %w", err)
 	}
 
-	attestation, err := getAttestation(ctx, pk.PublicKey())
+	attestation, err := getAttestation(ctx, pk)
 	if err != nil {
 		return fmt.Errorf("unable to retrieve remote attestation: %w", err)
 	}

@@ -160,7 +160,7 @@ func (i *issuer) Issue(ctx context.Context, claims map[any]any, opts ...IssueOpt
 	return assertion, disclosures, nil
 }
 
-// coseSignerFor resolves the signing key (AKP/ML-DSA aware, mirroring
+// coseSignerFor resolves the signing key (composite AKP aware, mirroring
 // sdk/token/cwt/signer.go) and builds the COSE signer for the given
 // algorithm.
 func coseSignerFor(ctx context.Context, alg cose.Algorithm, keyProvider jwk.KeyProviderFunc) (cose.Signer, string, error) {
@@ -169,8 +169,8 @@ func coseSignerFor(ctx context.Context, alg cose.Algorithm, keyProvider jwk.KeyP
 		return nil, "", err
 	}
 
-	if akp, isAKP := keySigner.(*jwk.MLDSAKey); isAKP {
-		signer, errSigner := cwt.CoseSignerMLDSAForKey(akp)
+	if ks, ok := keySigner.(*jwk.CompositeKey); ok {
+		signer, errSigner := cwt.CoseSignerCompositeForKey(ks)
 		return signer, kid, errSigner
 	}
 

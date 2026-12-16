@@ -21,7 +21,6 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/mldsa"
 	"crypto/rand"
 	"fmt"
 	"log"
@@ -30,6 +29,7 @@ import (
 
 	jwxjwk "github.com/lestrrat-go/jwx/v3/jwk"
 
+	"zntr.io/solid/sdk/compsig"
 	"zntr.io/solid/sdk/jwk"
 	"zntr.io/solid/sdk/token/hpke"
 )
@@ -39,8 +39,8 @@ import (
 const signingKeyEnvVar = "SOLID_EXAMPLE_SIGNING_KEY"
 
 // defaultSigningAlgorithm is the example server's default signing
-// algorithm: post-quantum ML-DSA-65 (FIPS 204).
-const defaultSigningAlgorithm = jwk.MLDSA65
+// algorithm: the PQ/T composite ML-DSA-44-Ed25519.
+const defaultSigningAlgorithm = jwk.MLDSA44Ed25519
 
 // keyCache holds the per-env-var resolved keys: all key providers built
 // from the same environment variable (the access/refresh signers, the
@@ -95,16 +95,16 @@ func loadKey(envVar string, gen func() (jwk.Key, error)) jwk.KeyProviderFunc {
 }
 
 // keyProvider returns the AS signing key provider: the key is loaded from
-// SOLID_EXAMPLE_SIGNING_KEY when set, otherwise an ephemeral ML-DSA-65 key
+// SOLID_EXAMPLE_SIGNING_KEY when set, otherwise an ephemeral composite key
 // is generated at boot (see loadKey).
 func keyProvider() jwk.KeyProviderFunc {
 	return loadKey(signingKeyEnvVar, func() (jwk.Key, error) {
-		// Generate a fresh ephemeral ML-DSA-65 key.
-		priv, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		// Generate a fresh ephemeral composite key.
+		ck, err := compsig.GenerateKey(compsig.MLDSA44Ed25519)
 		if err != nil {
 			return nil, fmt.Errorf("unable to generate ephemeral signing key: %w", err)
 		}
-		signingKey, err := jwk.NewMLDSAKey(priv)
+		signingKey, err := jwk.NewCompositeKey(ck)
 		if err != nil {
 			return nil, fmt.Errorf("unable to import ephemeral signing key: %w", err)
 		}

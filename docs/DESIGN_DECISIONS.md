@@ -247,25 +247,25 @@ Every claim in this document has one of the four evidence kinds above. A claim w
 - Code: `server/profile/profile_strict.go` — metadata advertises asymmetric methods only.
 - Test: `integration/rfc8705_mtls_test.go` (fixture-anchored and live-mTLS), `integration/spiffe_test.go`, `integration/attestation_adversarial_test.go`.
 
-### D-11 — EC and ML-DSA algorithms only, double allowlists — **REPRESENTS** RFC 8725 §3.4/§3.5, **NEGATES** the JOSE registry breadth
+### D-11 — EC and composite ML-DSA algorithms only, double allowlists — **REPRESENTS** RFC 8725 §3.4/§3.5, **NEGATES** the JOSE registry breadth
 
-**Decision.** JWT and CWT signers accept elliptic-curve algorithms (ES256, ES384, ES512, EdDSA) and ML-DSA (44, 65, 87 per RFC 9964) only. The signer constructor panics on any other algorithm. The verifier enforces a second allowlist. No HS, RS, PS, or `none` algorithm exists anywhere in the tree. Every assertion-bearing credential (client assertion, attestation, JAR object, DPoP proof) passes an allowlist check before claim processing.
+**Decision.** JWT and CWT signers accept elliptic-curve algorithms (ES256, ES384, ES512, EdDSA) and PQ/T composite ML-DSA (ML-DSA-44-ES256, ML-DSA-65-ES256, ML-DSA-65-ES384, ML-DSA-87-ES384, ML-DSA-44-Ed25519 per draft-ietf-jose-pq-composite-sigs) only. Pure ML-DSA (ML-DSA-44/65/87) was removed: a Bernstein-style ML-DSA break motivated replacing the lattice-only signing path with a hybrid that stays secure while one component family is broken. The signer constructor panics on any other algorithm. The verifier enforces a second allowlist. No HS, RS, PS, or `none` algorithm exists anywhere in the tree. Every assertion-bearing credential (client assertion, attestation, JAR object, DPoP proof) passes an allowlist check before claim processing.
 
 **Relation.** RFC 8725 §3.4/§3.5 require explicit algorithm pinning. SolID represents those rules and negates the registry breadth.
 
-**Override statement.** A token signer or verifier MUST NOT accept an algorithm outside {ES256, ES384, ES512, EdDSA, ML-DSA-44, ML-DSA-65, ML-DSA-87}. An assertion processor MUST check the algorithm allowlist before it processes claims.
+**Override statement.** A token signer or verifier MUST NOT accept an algorithm outside {ES256, ES384, ES512, EdDSA, ML-DSA-44-ES256, ML-DSA-65-ES256, ML-DSA-65-ES384, ML-DSA-87-ES384, ML-DSA-44-Ed25519}. An assertion processor MUST check the algorithm allowlist before it processes claims.
 
-**Reason.** Algorithm confusion and `none`-class downgrades are verification-time bugs. The defense is structural: the insecure option cannot be constructed. RSA is refused for a second reason: equal security levels require unequal computation, which burdens constrained clients.
+**Reason.** Algorithm confusion and `none`-class downgrades are verification-time bugs. The defense is structural: the insecure option cannot be constructed. RSA is refused for a second reason: equal security levels require unequal computation, which burdens constrained clients. The composite scheme hedges a future ML-DSA break: verification requires both components to pass, so a broken lattice component alone does not forge a signature, and a broken traditional component alone does not either.
 
-**Consequence.** Clients that hold RSA keys MUST migrate to EC or ML-DSA keys.
+**Consequence.** Clients that hold RSA keys or pure ML-DSA keys MUST migrate to EC or composite keys.
 
 **Evidence.**
-- Code: `sdk/token/jwt/signer_test.go:282-286` — the allowlist test enumerates the seven identifiers and asserts construction panics otherwise.
-- Code: `sdk/token/jwt/verifier.go:116` — verifier allowlist, panic on construction with a bad algorithm.
-- Code: `sdk/token/cwt/signer.go` — the ES + ML-DSA COSE allowlist.
-- Code: `server/clientauthentication/private_key_jwt.go:157-160`, `client_attestation.go:290-292` — allowlist before claims.
-- Code: `sdk/jwk/mldsa.go` — ML-DSA key support.
-- Test: RFC 9964 Appendix A/B vectors as tests in `sdk/token/jwt/mldsa_test.go`.
+- Code: `sdk/token/jwt/signer_test.go:254` — the allowlist test enumerates the accepted identifiers and asserts construction panics otherwise.
+- Code: `sdk/token/jwt/verifier.go` — verifier allowlist, panic on construction with a bad algorithm.
+- Code: `sdk/token/cwt/signer.go` — the ES + composite ML-DSA COSE allowlist.
+- Code: `server/clientauthentication/private_key_jwt.go`, `client_attestation.go` — allowlist before claims.
+- Code: `sdk/jwk/composite.go` — composite AKP key support (JWK parse, golang-jwt methods); `sdk/compsig/` — the composite construction (message representative, serialization, sign/verify).
+- Test: draft-ietf-jose-pq-composite-sigs Appendix A.1/A.2 vectors in `sdk/jwk/composite_test.go` and `sdk/token/cwt/composite_test.go`; tamper resistance in `integration/composite_adversarial_test.go`.
 
 ---
 
@@ -473,7 +473,7 @@ Every claim in this document has one of the four evidence kinds above. A claim w
 | D-08 | Device grant: no RT, one-time codes, throttle | RFC 8628, 10027 | REPRESENTS + HARDENS |
 | D-09 | CIBA poll-only, binding message required, no RT | CIBA Core, 9700 §4.12.2 | REPRESENTS + HARDENS |
 | D-10 | Asymmetric client auth only | RFC 6749 §2.3.1 vs RFC 7523/8705/drafts | NEGATES / REPRESENTS |
-| D-11 | EC + ML-DSA algorithms only, double allowlists | RFC 8725 §3.4/§3.5, RFC 9964 | NEGATES / REPRESENTS |
+| D-11 | EC + composite ML-DSA algorithms only, double allowlists | RFC 8725 §3.4/§3.5, draft-ietf-jose-pq-composite-sigs | NEGATES / REPRESENTS |
 | D-12 | No PII in tokens, pairwise subjects, no `id_token` | OIDC Core | NEGATES / ENHANCES |
 | D-13 | Unconditional refresh rotation + family revocation | RFC 9700 §4.14.2 vs v2-1 §4.3.3 | HARDENS (stronger side) |
 | D-14 | Sender-constrained tokens, in-core gate | RFC 9449, RFC 8705 §3 | REPRESENTS + HARDENS |

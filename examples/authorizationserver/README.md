@@ -1,13 +1,52 @@
 # Authorization Server (example assembly)
 
 Reference assembly of the `solid` SDK as an OAuth 2.1 / OIDC authorization
-server. It wires the strict profile (`server/profile`): PAR + JAR + DPoP +
+server. It declares the strict profile (`server/profile`): PAR + JAR + DPoP +
 JARM for the authorization-code flow, elliptic-curve and post-quantum
 signing only, asymmetric client authentication only, pairwise subjects,
 and the device and CIBA grants with their cross-device hardening.
 
 Run it with `go run ./examples/authorizationserver` (see
-[`../README.md`](../README.md) for the full demo ecosystem).
+[`../README.md`](../README.md) for the full demo ecosystem). For a
+one-call evaluation of the same strict profile, see
+`preset.Dev(issuer)` in [`../../docs/composition.md`](../../docs/composition.md).
+
+## How the server is composed
+
+The example is assembled through the SDK's composition surface
+([`../../docs/composition.md`](../../docs/composition.md)): the grants are
+declared, not hand-wired, and the discovery document and route table are
+both derived from the validated configuration.
+
+1. **Builder** — `assembly.NewAuthorizationServer(issuer)` with the
+   dependency injections (`assembly.WithClients`, `WithTokens`,
+   `WithAuthorizationCodeSessions`, …): the in-memory stores, the
+   HPKE-encrypted token generators, the RFC 8693 delegation policy, and the
+   D-12.1 selective-disclosure id_token generator.
+2. **Features** — `.Enable(features.AuthorizationCodeGrant(), …)`: the
+   seven grant features of the strict profile. `Build()` resolves the
+   dependency closure and either returns the immutable, transport-free
+   `Configuration` or one fail-fast error enumerating every missing
+   dependency.
+3. **XAA trust config** — `mustXAAOptions` (from `SOLID_EXAMPLE_XAA_CONFIG`,
+   optional) fills the ID-JAG dependency slots for Cross-App Access:
+   absent configuration disables both roles and the affected grants fail
+   closed.
+4. **Derived metadata** — `metadata.Derive(cfg, Overrides{...})` computes
+   the RFC 8414 discovery document from the enabled features. The only
+   override the example passes is its authorization-details types
+   (operator intent the wiring cannot know); grant types, endpoints and
+   algorithm lists are all derived.
+5. **Derived routes** — `httpderive.Routes(cfg, Deps{...}, mux)` mounts the
+   protocol endpoints (`/par`, `/authorize`, `/token`,
+   `/token/introspect`, `/token/revoke`, `/device/*`, `/bc-authorize`,
+   `/backchannel`) with the middleware chain (client authentication on
+   client-facing surfaces, security headers + the demo Basic login on
+   user-facing surfaces) applied per-surface.
+
+The caller keeps the non-derivable mounts: the discovery endpoints (fed by
+the derived metadata), the JWKS endpoint (`/keys`) and the SPIFFE
+trust-bundle endpoint (`/spiffe/bundle.json`).
 
 ## Endpoints
 
@@ -41,7 +80,7 @@ sequenceDiagram
     participant T as /token
     participant AS as AS services
 
-    C->>PUSH: POST request object (JAR, ML-DSA-65) + client assertion
+    C->>PUSH: POST request object (JAR, composite ML-DSA) + client assertion
     PUSH->>AS: register authorization request
     PUSH-->>C: request_uri
     C->>A: GET /authorize?client_id&request_uri (+ DPoP proof)
@@ -142,7 +181,7 @@ sequenceDiagram
 
 ## Notes
 
-* Key material: ephemeral ML-DSA-65 signing key and ephemeral P-256
+* Key material: ephemeral composite ML-DSA signing key and ephemeral P-256
   encryption key at boot unless `SOLID_EXAMPLE_SIGNING_KEY` /
   `SOLID_EXAMPLE_ENCRYPTION_KEY` are set (see [`../README.md`](../README.md)).
 * Access and refresh tokens are HPKE-encrypted JWTs (`HPKE-7`,

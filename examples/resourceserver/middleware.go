@@ -244,7 +244,7 @@ func authenticateWithDPoP(req *http.Request, cli client.Client, dpopVerifier dpo
 
 func Authorizer(next http.Handler, intent string, cli client.Client, acrValues types.StringArray, maxAuthAge uint64) http.Handler {
 	// Initialize the DPoP verifier.
-	dpopVerifier := dpop.DefaultVerifier(inmemory.DPoPProofs(), jwt.EmbeddedKeyVerifier([]string{jwk.MLDSA65}))
+	dpopVerifier := dpop.DefaultVerifier(inmemory.DPoPProofs(), jwt.EmbeddedKeyVerifier([]string{jwk.MLDSA44Ed25519}))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var (

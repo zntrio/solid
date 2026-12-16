@@ -34,6 +34,7 @@ import (
 	"zntr.io/solid/oidc"
 	random "zntr.io/solid/sdk/random"
 	"zntr.io/solid/sdk/rfcerrors"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/services"
 	"zntr.io/solid/server/storage"
@@ -45,8 +46,67 @@ const (
 	desiredCodeVerifiedMaxValueLength      = 128
 )
 
+// AuthorizationCodeGrant builds the RFC 6749 section 4.1.3 authorization-code
+// grant handler from the shared Deps. It reads only its own dependency
+// subset — the authorization-code session store, the resource registry
+// (RFC 8707 resource and audience validation), both token generators and
+// the token store — and validates them at construction so a miswired
+// assembly fails fast. The ID-token generator is deliberately NOT required:
+// it is the D-12.1 opt-in — absent means the default posture, no id_token —
+// and the handler nil-checks it.
+func AuthorizationCodeGrant(deps *Deps) Grant {
+	return Grant{
+		GrantType: oidc.GrantTypeAuthorizationCode,
+		Validate: func() error {
+			var missing []string
+			if isNil(deps.AuthorizationCodeSessions) {
+				missing = append(missing, "AuthorizationCodeSessions")
+			}
+			if isNil(deps.Resources) {
+				missing = append(missing, "Resources")
+			}
+			if isNil(deps.AccessTokenGen) {
+				missing = append(missing, "AccessTokenGen")
+			}
+			if isNil(deps.RefreshTokenGen) {
+				missing = append(missing, "RefreshTokenGen")
+			}
+			if isNil(deps.Tokens) {
+				missing = append(missing, "Tokens")
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing dependencies: %v", missing)
+			}
+			return nil
+		},
+		Handle: func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+			return (&authorizationCodeGrantHandler{
+				authorizationCodeSessions: deps.AuthorizationCodeSessions,
+				resources:                 deps.Resources,
+				accessTokenGen:            deps.AccessTokenGen,
+				refreshTokenGen:           deps.RefreshTokenGen,
+				tokens:                    deps.Tokens,
+				idTokenGen:                deps.IDTokenGen,
+			}).handle(ctx, client, req)
+		},
+	}
+}
+
+// authorizationCodeGrantHandler closes over only the authorization_code
+// grant's deps.
+type authorizationCodeGrantHandler struct {
+	authorizationCodeSessions storage.AuthorizationCodeSession
+	resources                 storage.ResourceReader
+	accessTokenGen            sdktoken.Generator
+	refreshTokenGen           sdktoken.Generator
+	tokens                    storage.Token
+	// idTokenGen is the D-12.1 opt-in ID-token generator: nil = default
+	// posture, no id_token minted.
+	idTokenGen sdktoken.Generator
+}
+
 //nolint:gocyclo,funlen // linear RFC-ordered validation chain; each guard is a protocol requirement
-func (s *service) authorizationCode(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+func (h *authorizationCodeGrantHandler) handle(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 	grant := req.GetAuthorizationCode()
 
@@ -92,7 +152,7 @@ func (s *service) authorizationCode(ctx context.Context, client *clientv1.Client
 	// Retrieve authorization request from code
 	// RFC 9700 section 4.5: single-use codes are enforced with an atomic
 	// consume; a concurrent double redeem gets storage.ErrNotFound.
-	ar, err := s.authorizationCodeSessions.DeleteAndGet(ctx, req.Issuer, grant.Code)
+	ar, err := h.authorizationCodeSessions.DeleteAndGet(ctx, req.Issuer, grant.Code)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -216,7 +276,7 @@ func (s *service) authorizationCode(ctx context.Context, client *clientv1.Client
 		return res, fmt.Errorf("multiple resource indicators are not supported (RFC 8707 section 3)")
 	}
 	for _, resourceURI := range ar.Request.Resource {
-		if _, errRes := s.resources.GetByURI(ctx, resourceURI); errRes != nil {
+		if _, errRes := h.resources.GetByURI(ctx, resourceURI); errRes != nil {
 			if errors.Is(errRes, storage.ErrNotFound) {
 				res.Error = rfcerrors.InvalidTarget().State(ar.Request.State).Build()
 				return res, fmt.Errorf("unknown resource indicator '%s'", resourceURI)
@@ -232,7 +292,7 @@ func (s *service) authorizationCode(ctx context.Context, client *clientv1.Client
 	// indicator — an unknown audience is an invalid_target, never a
 	// verbatim copy of the request parameter.
 	if len(ar.Request.Resource) == 0 && ar.Request.Audience != "" {
-		if _, errAud := s.resources.GetByURI(ctx, ar.Request.Audience); errAud != nil {
+		if _, errAud := h.resources.GetByURI(ctx, ar.Request.Audience); errAud != nil {
 			if errors.Is(errAud, storage.ErrNotFound) {
 				res.Error = rfcerrors.InvalidTarget().State(ar.Request.State).Build()
 				return res, fmt.Errorf("unknown audience '%s'", ar.Request.Audience)
@@ -258,7 +318,7 @@ func (s *service) authorizationCode(ctx context.Context, client *clientv1.Client
 	}
 
 	// Mint the access token for the granted scopes.
-	if err := s.mintAuthorizationCodeTokens(ctx, client, req, ar, scopes, grantedDetails, res); err != nil {
+	if err := h.mintAuthorizationCodeTokens(ctx, client, req, ar, scopes, grantedDetails, res); err != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, err
 	}
@@ -270,7 +330,7 @@ func (s *service) authorizationCode(ctx context.Context, client *clientv1.Client
 // mintAuthorizationCodeTokens generates the access token — and, when the
 // offline_access scope was granted with a consent prompt, the refresh
 // token — for a redeemed authorization code session.
-func (s *service) mintAuthorizationCodeTokens(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, ar *sessionv1.AuthorizationCodeSession, scopes types.StringArray, grantedDetails []*tokenv1.AuthorizationDetail, res *flowv1.TokenResponse) error {
+func (h *authorizationCodeGrantHandler) mintAuthorizationCodeTokens(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, ar *sessionv1.AuthorizationCodeSession, scopes types.StringArray, grantedDetails []*tokenv1.AuthorizationDetail, res *flowv1.TokenResponse) error {
 	// RFC 9470 section 6: capture the login authentication event (nil-safe
 	// when the session carries none).
 	var loginACR *string
@@ -284,7 +344,7 @@ func (s *service) mintAuthorizationCodeTokens(ctx context.Context, client *clien
 	// verbatim copy of the request parameter.
 	audience := effectiveAudienceOf(ar)
 	// Generate access token
-	at, err := s.generateAccessToken(ctx, client, &tokenv1.TokenMeta{
+	at, err := mintAccessToken(ctx, h.accessTokenGen, h.tokens, client, &tokenv1.TokenMeta{
 		Issuer:               req.Issuer,
 		Subject:              ar.Subject,
 		Audience:             audience,
@@ -306,7 +366,7 @@ func (s *service) mintAuthorizationCodeTokens(ctx context.Context, client *clien
 	// an unregistered client to long-lived credentials.
 	if scopes.Contains(oidc.ScopeOfflineAccess) && types.StringArray(client.GrantTypes).Contains(oidc.GrantTypeRefreshToken) {
 		// Generate refresh token
-		rt, err := s.generateRefreshToken(ctx, client, &tokenv1.TokenMeta{
+		rt, err := mintRefreshToken(ctx, h.refreshTokenGen, h.tokens, client, &tokenv1.TokenMeta{
 			Issuer:               req.Issuer,
 			Subject:              ar.Subject,
 			Audience:             audience,
@@ -333,7 +393,7 @@ func (s *service) mintAuthorizationCodeTokens(ctx context.Context, client *clien
 	// one-shot authentication assertion, nothing server-side consumes
 	// it, and keeping it out of the store guarantees introspection can
 	// never surface its disclosures.
-	if s.idTokenGen != nil {
+	if h.idTokenGen != nil {
 		now := timeFunc()
 		idt := &tokenv1.Token{
 			TokenType: tokenv1.TokenType_TOKEN_TYPE_ID_TOKEN,
@@ -357,7 +417,7 @@ func (s *service) mintAuthorizationCodeTokens(ctx context.Context, client *clien
 			},
 			Status: tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
 		}
-		v, err := s.idTokenGen.Generate(ctx, idt)
+		v, err := h.idTokenGen.Generate(ctx, idt)
 		if err != nil {
 			return fmt.Errorf("unable to generate the id token: %w", err)
 		}

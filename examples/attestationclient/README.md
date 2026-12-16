@@ -19,7 +19,7 @@ sequenceDiagram
     participant T as AS /token
     participant R as Resource server :8085
 
-    C->>C: generate instance keypair (ML-DSA-65)
+    C->>C: generate instance keypair (composite ML-DSA)
     C->>AS: POST /attestations/sign (clientPublicKey, client_id)
     AS->>AS: sign attestation JWT (typ oauth-client-attestation+jwt, cnf.jwk = instance key)
     AS-->>C: client attestation JWT
@@ -38,15 +38,15 @@ sequenceDiagram
 
 ```text
 → POST http://127.0.0.1:8087/attestations/sign
-  {"clientId":"attestation-client","clientPublicKey":{"alg":"ML-DSA-65","kty":"AKP","pub":"D9jZffOb…"}}
+  {"clientId":"attestation-client","clientPublicKey":{"alg":"ML-DSA-44-Ed25519","kty":"AKP","pub":"D9jZffOb…"}}
 ← HTTP 200
   Content-Type: application/client-attestation+jwt; charset=utf-8
-  eyJhbGciOiJNTC1EU0EtNjUiLCJqd2siOnsiYWxnIjoiTUwtRFNBLTY1Iiwia2lkIjoi…
+  eyJhbGciOiJNTC1EU0EtNDQtRWQyNTUxOSIsImp3ayI6eyJhbGciOiJNTC1E…
 
 → POST http://127.0.0.1:8080/token
   Content-Type: application/x-www-form-urlencoded
-  Oauth-Client-Attestation: eyJhbGciOiJNTC1EU0EtNjUiLCJqd2siOnsiYWxnIjoi…
-  Oauth-Client-Attestation-Pop: eyJhbGciOiJNTC1EU0EtNjUiLCJraWQiOiJXaHdu…
+  Oauth-Client-Attestation: eyJhbGciOiJNTC1EU0EtNDQtRWQyNTUxOSIsImp3ayI6ey…
+  Oauth-Client-Attestation-Pop: eyJhbGciOiJNTC1EU0EtNDQtRWQyNTUxOSIsIm…
   client_id=attestation-client
   grant_type=client_credentials
   resource=http://127.0.0.1:8085

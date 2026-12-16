@@ -178,12 +178,111 @@ module tokenexchangeTest {
       .expect(exchangeTokens.size() == 0)
       .then(exchange("c1", 0, 0, Set(), -1, 0, Set(), "", false).fail())
 
-  /** requested_token_type other than access_token: disabled. */
+  /** requested_token_type other than access_token (the access-token
+   *  path): disabled — the id_token / id-jag types dispatch to their
+   *  own actions (modeled below and in spec/xaa.qnt). */
   run requestedTypeOtherRejectedTest =
     init
       .then(seedToken("owner", 11, Set("openid"), 0, Set(), List(), 5, Set()))
       .expect(exchangeTokens.size() == 0)
       .then(exchange("c1", 0, 2, Set(), -1, 0, Set(), "", false).fail())
+
+  // -----------------------------------------------------------------
+  // ID-token issuance path ( grant_token_exchange_idtoken.go )
+  // -----------------------------------------------------------------
+
+  /** Happy path: an openid-scoped access token exchanged for an id_token
+   *  mints a short-lived assertion addressed to the requesting client,
+   *  carrying the subject token's subject and scope verbatim. */
+  run idTokenHappyPathTest =
+    init
+      .then(seedToken("owner", 11, Set("openid", "profile"), 0, Set(), List(), 5, Set()))
+      .then(exchangeForIDToken("c1", 0, false, 0, Set(), false, false))
+      .expect(all {
+        idTokenMints.size() == 1,
+        idTokenMints.exists(m =>
+          m.subject == 11 and m.client == "c1"
+          and m.scopes == Set("openid", "profile")
+          and m.expiresAt == 5),
+        // NOT persisted: token storage unchanged.
+        tokens.keys().size() == 1,
+      })
+
+  /** openid gate: a subject token WITHOUT the openid scope never mints
+   *  an id_token — the action is disabled (guard rejection). */
+  run idTokenNoOpenIDRejectedTest =
+    init
+      .then(seedToken("owner", 11, Set("profile"), 0, Set(), List(), 5, Set()))
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c1", 0, false, 0, Set(), false, false).fail())
+
+  /** actor_token on the ID-token path: disabled — delegation semantics
+   *  belong to access tokens, not authentication assertions. */
+  run idTokenActorRejectedTest =
+    init
+      .then(seedToken("owner", 11, Set("openid"), 0, Set(), List(), 5, Set()))
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c1", 0, true, 0, Set(), false, false).fail())
+
+  /** audience parameter on the ID-token path: disabled — aud is the
+   *  requesting client_id, never a caller-supplied resource. */
+  run idTokenAudienceRejectedTest =
+    init
+      .then(seedToken("owner", 11, Set("openid"), 0, Set(), List(), 5, Set()))
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c1", 0, false, 0, Set(), true, false).fail())
+
+  /** authorization_details on the ID-token path: disabled — an ID Token
+   *  carries no authorization details. */
+  run idTokenDetailsRejectedTest =
+    init
+      .then(seedToken("owner", 11, Set("openid"), 0, Set(), List(), 5, Set()))
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c1", 0, false, 0, Set(), false, true).fail())
+
+  /** cnf swap on the ID-token path: bound subject token + proof from a
+   *  different key — disabled. */
+  run idTokenJktSwapRejectedTest =
+    init
+      .then(seedToken("owner", 11, Set("openid"), 1, Set(), List(), 5, Set()))
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c1", 0, false, 2, Set(), false, false).fail())
+
+  /** Scope narrowing on the ID-token path: a narrowed request passes the
+   *  subset guard but the MINT keeps the subject token's scope (an
+   *  id_token's scope mirrors the authorization context, not the
+   *  caller's subset). */
+  run idTokenScopeNotNarrowedTest =
+    init
+      .then(seedToken("owner", 11, Set("openid", "profile"), 0, Set(), List(), 5, Set()))
+      .then(exchangeForIDToken("c1", 0, false, 0, Set("profile"), false, false))
+      .expect(all {
+        idTokenMints.size() == 1,
+        idTokenMints.forall(m => m.scopes == Set("openid", "profile")),
+      })
+
+  /** Scope escalation on the ID-token path: requesting a scope outside
+   *  the subject token's scope — disabled. */
+  run idTokenScopeEscalationRejectedTest =
+    init
+      .then(seedToken("owner", 11, Set("openid"), 0, Set(), List(), 5, Set()))
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c1", 0, false, 0, Set("openid", "admin"), false, false).fail())
+
+  /** Expired subject token on the ID-token path: mints nothing. */
+  run idTokenExpiredSubjectTest =
+    init
+      .then(seedToken("owner", 11, Set("openid"), 0, Set(), List(), 5, Set()))
+      .then(tick).then(tick).then(tick).then(tick).then(tick)  // clock == expiresAt
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c1", 0, false, 0, Set(), false, false).fail())
+
+  /** Client without the token_exchange capability: disabled. */
+  run idTokenNoCapabilityRejectedTest =
+    init
+      .then(seedToken("owner", 11, Set("openid"), 0, Set(), List(), 5, Set()))
+      .expect(idTokenMints.size() == 0)
+      .then(exchangeForIDToken("c2", 0, false, 0, Set(), false, false).fail())
 
   /** Subject is preserved even when the exchanging client owns a token
    *  with a different subject: T1 across clients. */

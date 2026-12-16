@@ -1386,18 +1386,18 @@ func Test_service_refreshToken(t *testing.T) {
 				tt.prepare(tokens, accessTokens, refreshTokens)
 			}
 
-			s := &service{
-				tokens:          tokens,
+			h := refreshTokenGrantHandler{
 				accessTokenGen:  accessTokens,
 				refreshTokenGen: refreshTokens,
+				tokens:          tokens,
 			}
-			got, err := s.refreshToken(tt.args.ctx, tt.args.client, tt.args.req)
+			got, err := h.handle(tt.args.ctx, tt.args.client, tt.args.req)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("service.refreshToken() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("refreshTokenGrantHandler.handle() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if diff := cmp.Diff(got, tt.want, cmpOpts...); diff != "" {
-				t.Errorf("service.refreshToken() res = %s", diff)
+				t.Errorf("refreshTokenGrantHandler.handle() res = %s", diff)
 			}
 		})
 	}

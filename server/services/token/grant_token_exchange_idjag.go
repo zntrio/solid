@@ -43,12 +43,12 @@ const idjagLifetime = 5 * time.Minute
 // (draft-ietf-oauth-identity-assertion-authz-grant-04 section 4.3).
 //
 //nolint:gocyclo,funlen // linear RFC-ordered validation chain; each guard is a protocol requirement
-func (s *service) tokenExchangeIDJAG(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, res *flowv1.TokenResponse) error {
+func (h *tokenExchangeGrantHandler) tokenExchangeIDJAG(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, res *flowv1.TokenResponse) error {
 	grant := req.GetTokenExchange()
 
 	// The IdP role requires signer, audience resolver and subject
 	// resolver; fail closed when unwired.
-	if s.idjagSigner == nil || s.idjagAudienceResolver == nil || s.idjagSubjectResolver == nil {
+	if h.idjagSigner == nil || h.idjagAudienceResolver == nil || h.idjagSubjectResolver == nil {
 		res.Error = rfcerrors.InvalidRequest().Build()
 		return fmt.Errorf("ID-JAG issuance is not configured on this authorization server")
 	}
@@ -61,7 +61,7 @@ func (s *service) tokenExchangeIDJAG(ctx context.Context, client *clientv1.Clien
 
 	// draft section 4.3.3 / section 5: resolve the audience to a trusted
 	// Resource Authorization Server; unknown audiences fail closed.
-	target, err := s.idjagAudienceResolver.Resolve(ctx, *req.Audience)
+	target, err := h.idjagAudienceResolver.Resolve(ctx, *req.Audience)
 	if err != nil || target == nil {
 		res.Error = rfcerrors.InvalidTarget().Build()
 		return fmt.Errorf("audience '%s' is not a trusted resource authorization server", *req.Audience)
@@ -71,9 +71,9 @@ func (s *service) tokenExchangeIDJAG(ctx context.Context, client *clientv1.Clien
 	var subject *SubjectTokenClaims
 	switch grant.SubjectTokenType {
 	case oidc.TokenExchangeRefreshTokenType:
-		subject, err = s.idjagSubjectFromRefreshToken(ctx, client, req, grant.SubjectToken, res)
+		subject, err = h.idjagSubjectFromRefreshToken(ctx, client, req, grant.SubjectToken, res)
 	case oidc.TokenExchangeIDTokenType:
-		subject, err = s.idjagSubjectFromIDToken(res)
+		subject, err = h.idjagSubjectFromIDToken(res)
 	default:
 		res.Error = rfcerrors.InvalidRequest().Build()
 		return fmt.Errorf("subject_token_type '%s' is not supported for ID-JAG issuance", grant.SubjectTokenType)
@@ -89,7 +89,7 @@ func (s *service) tokenExchangeIDJAG(ctx context.Context, client *clientv1.Clien
 	// draft section 4.3.3: resolve the subject into the target Resource
 	// Authorization Server's namespace (pairwise / JIT policy is
 	// assembly-defined; never invented here).
-	resolution, err := s.idjagSubjectResolver.Resolve(ctx, subject, target)
+	resolution, err := h.idjagSubjectResolver.Resolve(ctx, subject, target)
 	if err != nil || resolution == nil || resolution.Subject == "" {
 		res.Error = rfcerrors.InvalidGrant().Build()
 		return fmt.Errorf("unable to resolve subject for the target resource authorization server: %w", err)
@@ -168,7 +168,7 @@ func (s *service) tokenExchangeIDJAG(ctx context.Context, client *clientv1.Clien
 	}
 
 	// Serialize the ID-JAG.
-	raw, err := s.idjagSigner.Serialize(ctx, claims)
+	raw, err := h.idjagSigner.Serialize(ctx, claims)
 	if err != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return fmt.Errorf("unable to serialize ID-JAG: %w", err)
@@ -198,8 +198,8 @@ func (s *service) tokenExchangeIDJAG(ctx context.Context, client *clientv1.Clien
 
 // idjagSubjectFromRefreshToken validates a self-issued refresh token as
 // the subject token (draft section 4.3.2) and assembles its claim context.
-func (s *service) idjagSubjectFromRefreshToken(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, subjectToken string, res *flowv1.TokenResponse) (*SubjectTokenClaims, error) {
-	rt, err := s.tokens.GetByValue(ctx, req.Issuer, subjectToken)
+func (h *tokenExchangeGrantHandler) idjagSubjectFromRefreshToken(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest, subjectToken string, res *flowv1.TokenResponse) (*SubjectTokenClaims, error) {
+	rt, err := h.tokens.GetByValue(ctx, req.Issuer, subjectToken)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.InvalidRequest().Build()
@@ -242,7 +242,7 @@ func (s *service) idjagSubjectFromRefreshToken(ctx context.Context, client *clie
 // OIDC-core ID Token verification machinery is deferred to assemblies in
 // this iteration; fail closed until a subject-assertion verifier is
 // wired.
-func (s *service) idjagSubjectFromIDToken(res *flowv1.TokenResponse) (*SubjectTokenClaims, error) { //nolint:unparam // claims return is deferred to the ID Token subject verifier iteration
+func (h *tokenExchangeGrantHandler) idjagSubjectFromIDToken(res *flowv1.TokenResponse) (*SubjectTokenClaims, error) { //nolint:unparam // claims return is deferred to the ID Token subject verifier iteration
 	res.Error = rfcerrors.InvalidRequest().Build()
 	return nil, fmt.Errorf("id_token subject tokens are not supported by this configuration")
 }

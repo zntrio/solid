@@ -29,11 +29,11 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 	"google.golang.org/protobuf/encoding/protojson"
+
 	clientv1 "zntr.io/solid/api/oidc/client/v1"
 	flowv1 "zntr.io/solid/api/oidc/flow/v1"
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
-
 	"zntr.io/solid/sdk/cimd"
 	"zntr.io/solid/sdk/dpop"
 	"zntr.io/solid/sdk/jwk"
@@ -282,7 +282,7 @@ func call(req *request) (res response) {
 			}
 		}
 	case "jwk_parse_akp":
-		key, err := jwk.ParseMLDSAJWK(req.Args)
+		key, err := jwk.ParseCompositeJWK(req.Args)
 		res.Err = errString(err)
 		if err == nil {
 			b, merr := json.Marshal(key)

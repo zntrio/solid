@@ -30,12 +30,56 @@ import (
 	"zntr.io/solid/oidc"
 	random "zntr.io/solid/sdk/random"
 	"zntr.io/solid/sdk/rfcerrors"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 )
 
+// DeviceCodeGrant builds the RFC 8628 device-code grant handler from the
+// shared Deps. It reads only its own dependency subset — the device-code
+// session store and the user-code brute-force throttle — and validates them
+// at construction so a miswired assembly fails fast.
+func DeviceCodeGrant(deps *Deps) Grant {
+	return Grant{
+		GrantType: oidc.GrantTypeDeviceCode,
+		Validate: func() error {
+			var missing []string
+			if isNil(deps.DeviceCodeSessions) {
+				missing = append(missing, "DeviceCodeSessions")
+			}
+			if isNil(deps.UserCodeAttempts) {
+				missing = append(missing, "UserCodeAttempts")
+			}
+			if isNil(deps.AccessTokenGen) {
+				missing = append(missing, "AccessTokenGen")
+			}
+			if isNil(deps.Tokens) {
+				missing = append(missing, "Tokens")
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing dependencies: %v", missing)
+			}
+			return nil
+		},
+		Handle: func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+			return deviceCodeGrantHandler{
+				deviceCodeSessions: deps.DeviceCodeSessions,
+				accessTokenGen:     deps.AccessTokenGen,
+				tokens:             deps.Tokens,
+			}.handle(ctx, client, req)
+		},
+	}
+}
+
+// deviceCodeGrantHandler closes over only the device_code grant's deps.
+type deviceCodeGrantHandler struct {
+	deviceCodeSessions storage.DeviceCodeSession
+	accessTokenGen     sdktoken.Generator
+	tokens             storage.Token
+}
+
 //nolint:gocyclo,funlen // linear RFC-ordered validation chain; each guard is a protocol requirement
-func (s *service) deviceCode(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+func (h deviceCodeGrantHandler) handle(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 	grant := req.GetDeviceCode()
 
@@ -72,7 +116,7 @@ func (s *service) deviceCode(ctx context.Context, client *clientv1.Client, req *
 	}
 
 	// Resolve device code
-	session, err := s.deviceCodeSessions.GetByDeviceCode(ctx, req.Issuer, grant.DeviceCode)
+	session, err := h.deviceCodeSessions.GetByDeviceCode(ctx, req.Issuer, grant.DeviceCode)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) {
 			res.Error = rfcerrors.ServerError().Build()
@@ -114,7 +158,7 @@ func (s *service) deviceCode(ctx context.Context, client *clientv1.Client, req *
 		// authorization_pending or slow_down; the session keeps polling
 		// state.
 		res.Error, err = enforcePollInterval(devicePollTiming(session), func() error {
-			return s.deviceCodeSessions.UpdateByDeviceCode(ctx, req.Issuer, grant.DeviceCode, session)
+			return h.deviceCodeSessions.UpdateByDeviceCode(ctx, req.Issuer, grant.DeviceCode, session)
 		})
 		if err != nil {
 			return res, fmt.Errorf("device code poll throttle: %w", err)
@@ -143,7 +187,7 @@ func (s *service) deviceCode(ctx context.Context, client *clientv1.Client, req *
 	// one-time use): after issuance the session is gone, so a later replay
 	// hits the unknown-code path above (invalid_request, indistinguishable
 	// from unknown — same posture as the authorization-code grant).
-	consumed, err := s.deviceCodeSessions.DeleteAndGetByDeviceCode(ctx, req.Issuer, grant.DeviceCode)
+	consumed, err := h.deviceCodeSessions.DeleteAndGetByDeviceCode(ctx, req.Issuer, grant.DeviceCode)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			// Lost a concurrent poll: the code was consumed between read and consume.
@@ -182,7 +226,7 @@ func (s *service) deviceCode(ctx context.Context, client *clientv1.Client, req *
 	// mints refresh tokens — RFC 10027 sections 6.1.9/6.1.10, exfiltrated
 	// long-lived refresh tokens are the primary loot of cross-device
 	// phishing exploits).
-	at, err := s.generateAccessToken(ctx, client, tm, req.TokenConfirmation)
+	at, err := mintAccessToken(ctx, h.accessTokenGen, h.tokens, client, tm, req.TokenConfirmation)
 	if err != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to generate access token: %w", err)

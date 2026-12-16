@@ -99,7 +99,29 @@ func newBackend(t *testing.T) *backend {
 	// Services
 	authz := authorization.New(clients, authRequests, authSessions, authorizationCodes, requestURIs,
 		authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}))
-	tokenz := token.New(accessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+	deps := &token.Deps{
+		AccessTokenGen:            accessTokens,
+		RefreshTokenGen:           refreshTokens,
+		Clients:                   clients,
+		Tokens:                    tokens,
+		Resources:                 resources,
+		AuthorizationCodeSessions: authSessions,
+		DeviceCodeSessions:        deviceSessions,
+		BackchannelSessions:       backchannelSessions,
+		UserCodeAttempts:          inmemory.UserCodeAttempts(),
+	}
+	tokenz, err := token.New(deps,
+		token.AuthorizationCodeGrant(deps),
+		token.RefreshTokenGrant(deps),
+		token.ClientCredentialsGrant(deps),
+		token.DeviceCodeGrant(deps),
+		token.TokenExchangeGrant(deps),
+		token.JWTBearerGrant(deps),
+		token.CIBAGrant(deps),
+	)
+	if err != nil {
+		t.Fatalf("unable to assemble token service: %v", err)
+	}
 	registrz := clientregistration.New(clients, tokens, func(context.Context, *clientv1.RegisterRequest) bool { return true })
 
 	// gRPC server

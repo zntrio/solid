@@ -36,12 +36,14 @@ var ErrInvalidTokenSignature = errors.New("invalid token signature")
 // materialized (unsupported key types, symmetric keys) are reported as
 // errors and skipped by the caller.
 func rawPublicKey(k Key) (golangjwt.VerificationKey, error) {
-	// AKP keys are not supported by jwx; unwrap the raw ML-DSA public key.
-	if mk, ok := k.(*MLDSAKey); ok {
-		if mk.MLDSPublicKey() == nil {
-			return nil, errors.New("ML-DSA key has no public key material")
+	// Composite AKP keys are not supported by jwx; unwrap the composite
+	// public key material (public-only view).
+	if ck, ok := k.(*CompositeKey); ok {
+		pub := ck.CompositePublicKey()
+		if pub == nil {
+			return nil, errors.New("composite key has no public key material")
 		}
-		return mk.MLDSPublicKey(), nil
+		return pub, nil
 	}
 
 	// PublicRawKeyOf exports only public material, refusing symmetric keys.

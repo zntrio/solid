@@ -25,26 +25,28 @@ import (
 	"zntr.io/solid/sdk/jwk"
 )
 
-// ML-DSA post-quantum signing support (FIPS 204, draft-ietf-cose-dilithium)
-// is implemented in sdk/jwk: the AKP key type, its JWK parser, and the
-// golang-jwt signing-method registrations (ML-DSA-44/65/87). Importing
-// sdk/jwk registers the methods with the golang-jwt registry.
+// PQ/T composite signature signing support (draft-ietf-jose-pq-composite-
+// sigs) is implemented in sdk/jwk: the AKP key type, its JWK parser, and
+// the golang-jwt signing-method registrations (the five composite
+// algorithms). Importing sdk/jwk registers the methods with the golang-jwt
+// registry.
 
 // MaterializeSigningKey resolves the raw Go key suitable for golang-jwt
-// signing/verification from a jwk.Key. ML-DSA keys (AKP) are unwrapped to
-// their raw crypto/mldsa key; every other key type is materialized via
+// signing/verification from a jwk.Key. Composite AKP keys are unwrapped to
+// their raw compsig key; every other key type is materialized via
 // jwk.Export. The returned value is the key to pass to
 // gojwt.Token.SignedString or SigningMethod.Verify.
 func MaterializeSigningKey(key jwk.Key) (any, error) {
-	// ML-DSA keys are not supported by jwx; unwrap them.
-	if mk, ok := key.(*jwk.MLDSAKey); ok {
-		if mk.PrivateKey() != nil {
-			return mk.PrivateKey(), nil
+	// Composite AKP keys are not supported by jwx; unwrap them to the
+	// raw composite key (private or public).
+	if ck, ok := key.(*jwk.CompositeKey); ok {
+		if priv := ck.PrivateKey(); priv != nil {
+			return priv, nil
 		}
-		if mk.MLDSPublicKey() != nil {
-			return mk.MLDSPublicKey(), nil
+		if pub := ck.CompositePublicKey(); pub != nil {
+			return pub, nil
 		}
-		return nil, fmt.Errorf("ML-DSA key has no key material")
+		return nil, fmt.Errorf("composite key has no key material")
 	}
 
 	var raw any

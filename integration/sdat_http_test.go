@@ -54,7 +54,6 @@ import (
 	"zntr.io/solid/server/services/authorization"
 	backchannel "zntr.io/solid/server/services/backchannel"
 	"zntr.io/solid/server/services/device"
-	"zntr.io/solid/server/services/token"
 	inmemory "zntr.io/solid/server/storage/inmemory"
 )
 
@@ -106,7 +105,7 @@ func newSDATHarness(t testing.TB) *harness {
 
 	authz := authorization.New(clients, authRequests, authSessions, authorizationCodes, requestURIs,
 		authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}))
-	tokenz := token.New(sdatAccessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources)
+	tokenz := newAllGrantsService(t, fullDeps(sdatAccessTokens, refreshTokens, clients, authSessions, deviceSessions, backchannelSessions, tokens, resources))
 	backchannelz := backchannel.New(clients, backchannelSessions, generator.DefaultAuthReqID(),
 		backchannel.HintResolverFunc(func(context.Context, *flowv1.BackchannelAuthenticationRequest) (string, error) { return "", nil }),
 		authzdetails.NewStaticValidator(map[string]struct{}{"payment_initiation": {}}), []string{"ES256"})

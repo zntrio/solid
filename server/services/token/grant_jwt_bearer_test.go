@@ -99,8 +99,12 @@ func Test_service_jwtBearer(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(generator, nil, nil, nil, nil, nil, tokens, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier:  verifier,
+			resources:      resources,
+			accessTokenGen: generator,
+			tokens:         tokens,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.Scope = new(string)
@@ -110,7 +114,7 @@ func Test_service_jwtBearer(t *testing.T) {
 		generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("at-value", nil)
 		tokens.EXPECT().Create(gomock.Any(), jwtBearerTestIssuer, gomock.Any()).Return(nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest("chat.read"))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest("chat.read"))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -129,15 +133,14 @@ func Test_service_jwtBearer(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		verifier := idjagmock.NewMockVerifier(ctrl)
 
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, nil,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{idjagVerifier: verifier}
 
 		claims := validIDJAGClaims(now)
 		claims.ClientId = "other-client"
 
 		verifier.EXPECT().Verify(gomock.Any(), "assertion").Return(claims, nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -150,8 +153,7 @@ func Test_service_jwtBearer(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		verifier := idjagmock.NewMockVerifier(ctrl)
 
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, nil,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{idjagVerifier: verifier}
 
 		claims := validIDJAGClaims(now)
 		claims.CnfJkt = new(string)
@@ -159,7 +161,7 @@ func Test_service_jwtBearer(t *testing.T) {
 
 		verifier.EXPECT().Verify(gomock.Any(), "assertion").Return(claims, nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -179,8 +181,12 @@ func Test_service_jwtBearer(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(generator, nil, nil, nil, nil, nil, tokens, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier:  verifier,
+			resources:      resources,
+			accessTokenGen: generator,
+			tokens:         tokens,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.CnfJkt = new(string)
@@ -195,7 +201,7 @@ func Test_service_jwtBearer(t *testing.T) {
 		generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("at-value", nil)
 		tokens.EXPECT().Create(gomock.Any(), jwtBearerTestIssuer, gomock.Any()).Return(nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), req)
+		res, err := h.handle(context.Background(), jwtBearerClient(), req)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -211,12 +217,11 @@ func Test_service_jwtBearer(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		verifier := idjagmock.NewMockVerifier(ctrl)
 
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, nil,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{idjagVerifier: verifier}
 
 		verifier.EXPECT().Verify(gomock.Any(), "assertion").Return(nil, sdkidjag.ErrInvalidGrant)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -234,8 +239,10 @@ func Test_service_jwtBearer(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier: verifier,
+			resources:     resources,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.Scope = new(string)
@@ -243,7 +250,7 @@ func Test_service_jwtBearer(t *testing.T) {
 
 		verifier.EXPECT().Verify(gomock.Any(), "assertion").Return(claims, nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest("chat.read admin.write"))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest("chat.read admin.write"))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -253,9 +260,9 @@ func Test_service_jwtBearer(t *testing.T) {
 	})
 
 	t.Run("fails closed without configured verifier", func(t *testing.T) {
-		svc := New(nil, nil, nil, nil, nil, nil, nil, nil).(*service)
+		h := jwtBearerGrantHandler{}
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -283,8 +290,12 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(generator, nil, nil, nil, nil, nil, tokens, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier:  verifier,
+			resources:      resources,
+			accessTokenGen: generator,
+			tokens:         tokens,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.AuthorizationDetails = grantedDetails
@@ -295,7 +306,7 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 
 		req := jwtBearerRequest("")
 		req.AuthorizationDetails = grantedDetails
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), req)
+		res, err := h.handle(context.Background(), jwtBearerClient(), req)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -318,8 +329,12 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(generator, nil, nil, nil, nil, nil, tokens, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier:  verifier,
+			resources:      resources,
+			accessTokenGen: generator,
+			tokens:         tokens,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.AuthorizationDetails = grantedDetails
@@ -328,7 +343,7 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 		generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("at-value", nil)
 		tokens.EXPECT().Create(gomock.Any(), jwtBearerTestIssuer, gomock.Any()).Return(nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -349,8 +364,10 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier: verifier,
+			resources:     resources,
+		}
 
 		claims := validIDJAGClaims(now)
 
@@ -358,7 +375,7 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 
 		req := jwtBearerRequest("")
 		req.AuthorizationDetails = grantedDetails
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), req)
+		res, err := h.handle(context.Background(), jwtBearerClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -378,8 +395,12 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(generator, nil, nil, nil, nil, nil, tokens, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier:  verifier,
+			resources:      resources,
+			accessTokenGen: generator,
+			tokens:         tokens,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.Resource = []string{"https://api.chat.example/"}
@@ -394,7 +415,7 @@ func Test_service_jwtBearer_authorizationDetails(t *testing.T) {
 			})
 		tokens.EXPECT().Create(gomock.Any(), jwtBearerTestIssuer, gomock.Any()).Return(nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -409,8 +430,8 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 	timeFunc = func() time.Time { return now }
 
 	t.Run("rejects nil client", func(t *testing.T) {
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, nil).(*service)
-		res, err := svc.jwtBearer(context.Background(), nil, jwtBearerRequest(""))
+		h := jwtBearerGrantHandler{}
+		res, err := h.handle(context.Background(), nil, jwtBearerRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -420,10 +441,10 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 	})
 
 	t.Run("rejects client without jwt-bearer capability", func(t *testing.T) {
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, nil).(*service)
+		h := jwtBearerGrantHandler{}
 		capless := &clientv1.Client{ClientId: jwtBearerClientID, ClientType: clientv1.ClientType_CLIENT_TYPE_CONFIDENTIAL, GrantTypes: []string{oidc.GrantTypeClientCredentials}}
 
-		res, err := svc.jwtBearer(context.Background(), capless, jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), capless, jwtBearerRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -433,14 +454,14 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 	})
 
 	t.Run("rejects nil grant", func(t *testing.T) {
-		svc := NewWithOptions(nil, nil, nil, nil, nil, nil, nil, nil).(*service)
+		h := jwtBearerGrantHandler{}
 		req := &flowv1.TokenRequest{
 			Issuer:    jwtBearerTestIssuer,
 			Client:    &clientv1.Client{ClientId: jwtBearerClientID},
 			GrantType: oidc.GrantTypeJWTBearer,
 		}
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), req)
+		res, err := h.handle(context.Background(), jwtBearerClient(), req)
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -460,8 +481,12 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(generator, nil, nil, nil, nil, nil, tokens, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier:  verifier,
+			resources:      resources,
+			accessTokenGen: generator,
+			tokens:         tokens,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.Scope = new(string)
@@ -470,7 +495,7 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 		verifier.EXPECT().Verify(gomock.Any(), "assertion").Return(claims, nil)
 		generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("", errors.New("generation failure"))
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest(""))
 		if err == nil {
 			t.Fatal("expected error, got none")
 		}
@@ -490,8 +515,12 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 				return &resourcev1.Resource{Urn: urn}, nil
 			}).AnyTimes()
 
-		svc := NewWithOptions(generator, nil, nil, nil, nil, nil, tokens, resources,
-			WithIDJAGVerifier(verifier)).(*service)
+		h := jwtBearerGrantHandler{
+			idjagVerifier:  verifier,
+			resources:      resources,
+			accessTokenGen: generator,
+			tokens:         tokens,
+		}
 
 		claims := validIDJAGClaims(now)
 		claims.Scope = new(string)
@@ -501,7 +530,7 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 		generator.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("at-value", nil)
 		tokens.EXPECT().Create(gomock.Any(), jwtBearerTestIssuer, gomock.Any()).Return(nil)
 
-		res, err := svc.jwtBearer(context.Background(), jwtBearerClient(), jwtBearerRequest("chat.read"))
+		res, err := h.handle(context.Background(), jwtBearerClient(), jwtBearerRequest("chat.read"))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -518,8 +547,18 @@ func Test_service_jwtBearer_edgeCases(t *testing.T) {
 		verifier := idjagmock.NewMockVerifier(ctrl)
 		clients := storagemock.NewMockClientReader(ctrl)
 
-		svc := NewWithOptions(nil, nil, clients, nil, nil, nil, nil, nil,
-			WithIDJAGVerifier(verifier)).(*service)
+		deps := &Deps{
+			AccessTokenGen:  tokenmock.NewMockGenerator(ctrl),
+			RefreshTokenGen: tokenmock.NewMockGenerator(ctrl),
+			Clients:         clients,
+			Tokens:          storagemock.NewMockToken(ctrl),
+			Resources:       storagemock.NewMockResourceReader(ctrl),
+			IDJAGVerifier:   verifier,
+		}
+		svc, err := New(deps, JWTBearerGrant(deps))
+		if err != nil {
+			t.Fatalf("New() error = %v", err)
+		}
 
 		clients.EXPECT().Get(gomock.Any(), jwtBearerClientID).Return(jwtBearerClient(), nil)
 		verifier.EXPECT().Verify(gomock.Any(), "assertion").Return(nil, sdkidjag.ErrInvalidGrant)

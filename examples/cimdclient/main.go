@@ -20,7 +20,7 @@
 // the client identifies itself with the URL-shaped identifier
 // https://cimd.example.org/client, which the example authorization server
 // resolves to the cimddemo fixture document at authentication time. The
-// document declares the private_key_jwt method with an ML-DSA-65 key, so the
+// document declares the private_key_jwt method with a composite key, so the
 // client builds a JWT assertion signed with the fixture seed and exchanges it
 // for a DPoP-bound access token at the token endpoint (the example AS policy
 // applies dpop_bound_access_tokens to resolved documents, so the request also
@@ -61,14 +61,14 @@ func run() error {
 	// AS issuer identifier, overridable with SOLID_EXAMPLE_ISSUER.
 	issuer := exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080")
 
-	// Rebuild the client JWK (AKP, ML-DSA-65) from the published fixture
+	// Rebuild the client JWK (AKP, composite) from the published fixture
 	// seed: the private seed drives the JWT assertion signature, the
 	// derived public key matches the JWKS published in the document.
 	seed, err := base64.RawURLEncoding.DecodeString(cimddemo.ClientSeedB64)
 	if err != nil {
 		return fmt.Errorf("unable to decode client seed: %w", err)
 	}
-	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-65","d":%q,"kid":%q,"kty":"AKP","pub":%q}`, base64.RawURLEncoding.EncodeToString(seed), cimddemo.ClientIdentifierURL, cimddemo.ClientPubB64)
+	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-44-Ed25519","priv":%q,"kid":%q,"kty":"AKP","pub":%q}`, base64.RawURLEncoding.EncodeToString(seed), cimddemo.ClientIdentifierURL, cimddemo.ClientPubB64)
 
 	// Create the OIDC client instance for the CIMD identifier.
 	oidcClient, err := client.HTTP(ctx, issuer, &client.Options{
@@ -88,7 +88,7 @@ func run() error {
 		return fmt.Errorf("unable to create oidc client: %w", err)
 	}
 
-	// The DPoP prover of the client key (AKP, ML-DSA-65): proofs for the
+	// The DPoP prover of the client key (AKP, composite): proofs for the
 	// token endpoint and any DPoP-bound resource access.
 	prover := dpopProver(jwkDoc)
 
@@ -143,7 +143,7 @@ func dpopProver(jwkDoc string) dpop.Prover {
 		panic(err)
 	}
 	key, _ := keySet.Key(0)
-	return dpop.DefaultProver(jwt.DPoPSigner("ML-DSA-65", func(context.Context) (jwk.Key, error) {
+	return dpop.DefaultProver(jwt.DPoPSigner("ML-DSA-44-Ed25519", func(context.Context) (jwk.Key, error) {
 		return key, nil
 	}))
 }

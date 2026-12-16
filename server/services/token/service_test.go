@@ -281,14 +281,13 @@ func Test_service_Token(t *testing.T) {
 					},
 				},
 			},
-			prepare: func(clients *storagemock.MockClientReader, at *tokenmock.MockGenerator, _ *tokenmock.MockGenerator, _ *storagemock.MockAuthorizationCodeSession, _ *storagemock.MockDeviceCodeSession, tokens *storagemock.MockToken) {
+			prepare: func(_ *storagemock.MockClientReader, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator, _ *storagemock.MockAuthorizationCodeSession, _ *storagemock.MockDeviceCodeSession, _ *storagemock.MockToken) {
 				validateRequest = func(ctx context.Context, req *flowv1.TokenRequest) *corev1.Error {
 					// Disable request validator
 					return nil
 				}
-				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
-					GrantTypes: []string{oidc.GrantTypeClientCredentials},
-				}, nil)
+				// No client arming: the registry check answers before
+				// client resolution (enablement precedes identity).
 			},
 			wantErr: true,
 			want: &flowv1.TokenResponse{
@@ -593,7 +592,25 @@ func Test_service_Token(t *testing.T) {
 			}
 
 			// instantiate service
-			underTest := New(accessTokens, refreshTokens, clients, authorizationCodeSessions, deviceCodeSessions, nil, tokens, resources)
+			deps := &Deps{
+				AccessTokenGen:            accessTokens,
+				RefreshTokenGen:           refreshTokens,
+				Clients:                   clients,
+				Tokens:                    tokens,
+				Resources:                 resources,
+				AuthorizationCodeSessions: authorizationCodeSessions,
+				DeviceCodeSessions:        deviceCodeSessions,
+				UserCodeAttempts:          storagemock.NewMockUserCodeAttempts(ctrl),
+			}
+			underTest, err := New(deps,
+				AuthorizationCodeGrant(deps),
+				RefreshTokenGrant(deps),
+				ClientCredentialsGrant(deps),
+				DeviceCodeGrant(deps),
+			)
+			if err != nil {
+				t.Fatalf("unable to assemble service: %v", err)
+			}
 			// Under test
 			got, err := underTest.Token(tt.args.ctx, tt.args.req)
 			if (err != nil) != tt.wantErr {

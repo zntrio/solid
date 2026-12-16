@@ -119,19 +119,20 @@ func (h *holder) KeyBind(ctx context.Context, presentation []byte, audience stri
 		return nil, err
 	}
 
-	// Resolve the holder signing key (AKP/ML-DSA aware).
+	// Resolve the holder signing key (composite AKP aware).
 	keySigner, kid, err := cwt.ResolveSigningKey(ctx, h.holderKeyProvider)
 	if err != nil {
 		return nil, err
 	}
 
 	var signer cose.Signer
-	if akp, isAKP := keySigner.(*jwk.MLDSAKey); isAKP {
-		signer, err = cwt.CoseSignerMLDSAForKey(akp)
+	switch ks := keySigner.(type) {
+	case *jwk.CompositeKey:
+		signer, err = cwt.CoseSignerCompositeForKey(ks)
 		if err != nil {
 			return nil, err
 		}
-	} else {
+	default:
 		cryptoSigner, isCryptoSigner := keySigner.(crypto.Signer)
 		if !isCryptoSigner {
 			return nil, fmt.Errorf("unable to materialize holder key: unsupported key type %T", keySigner)
@@ -342,14 +343,15 @@ func candidateSigningKeys(jwks jwk.Set) []jwk.Key {
 func verifySign1WithAnyKey(msg *cose.Sign1Message, keys []jwk.Key, alg cose.Algorithm) bool {
 	for _, k := range keys {
 		var verifier cose.Verifier
-		if akp, isAKP := k.(*jwk.MLDSAKey); isAKP {
-			v, errVerifier := cwt.CoseVerifierMLDSAForKey(akp)
+		switch kk := k.(type) {
+		case *jwk.CompositeKey:
+			v, errVerifier := cwt.CoseVerifierCompositeForKey(kk)
 			if errVerifier != nil {
 				continue
 			}
 			verifier = v
-		} else {
-			publicKey, errKey := materializePublicKey(k)
+		default:
+			publicKey, errKey := materializePublicKey(kk)
 			if errKey != nil {
 				continue
 			}

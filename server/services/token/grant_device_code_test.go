@@ -1064,19 +1064,18 @@ func Test_service_deviceCode(t *testing.T) {
 				tt.prepare(sessions, tokens, accessTokens, refreshTokens)
 			}
 
-			s := &service{
+			h := deviceCodeGrantHandler{
 				deviceCodeSessions: sessions,
 				tokens:             tokens,
 				accessTokenGen:     accessTokens,
-				refreshTokenGen:    refreshTokens,
 			}
-			got, err := s.deviceCode(tt.args.ctx, tt.args.client, tt.args.req)
+			got, err := h.handle(tt.args.ctx, tt.args.client, tt.args.req)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("service.deviceCode() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("deviceCodeGrantHandler.handle() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if diff := cmp.Diff(got, tt.want, cmpOpts...); diff != "" {
-				t.Errorf("service.deviceCode() res = %s", diff)
+				t.Errorf("deviceCodeGrantHandler.handle() res = %s", diff)
 			}
 		})
 	}

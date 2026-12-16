@@ -91,7 +91,7 @@ func main() {
 	ctx := context.Background()
 	asIssuer := exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080")
 
-	// Rebuild the MCP server JWK (AKP, ML-DSA-65) from the published
+	// Rebuild the MCP server JWK (AKP, composite) from the published
 	// fixture seed (agentclient precedent): the same key drives the
 	// private_key_jwt client assertions and the DPoP proofs — it is the
 	// K_M whose possession authorizes the may_act re-binding.
@@ -99,7 +99,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("unable to decode mcp server seed: %v", err)
 	}
-	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-65","d":%q,"kid":%q,"kty":"AKP","pub":%q}`,
+	jwkDoc := fmt.Sprintf(`{"alg":"ML-DSA-44-Ed25519","priv":%q,"kid":%q,"kty":"AKP","pub":%q}`,
 		base64.RawURLEncoding.EncodeToString(seed), cimddemo.McpServerClientIdentifierURL, cimddemo.McpServerClientPubB64)
 
 	// Create the OIDC client for the CIMD identifier: discovery resolves
@@ -128,7 +128,7 @@ func main() {
 	if !ok {
 		log.Fatal("mcp server JWK has no key")
 	}
-	prover := dpop.DefaultProver(jwt.DPoPSigner("ML-DSA-65", func(context.Context) (jwk.Key, error) {
+	prover := dpop.DefaultProver(jwt.DPoPSigner("ML-DSA-44-Ed25519", func(context.Context) (jwk.Key, error) {
 		return key, nil
 	}))
 
@@ -177,7 +177,7 @@ func challengeInvalidToken(w http.ResponseWriter) {
 func toolInvoker(cli client.Client, md *discoveryv1.ServerMetadata, prover dpop.Prover) http.Handler {
 	// The DPoP verifier rejects replayed proofs (in-memory store, demo
 	// scope) and accepts the post-quantum ML-DSA keys only.
-	dpopVerifier := dpop.DefaultVerifier(inmemory.DPoPProofs(), jwt.EmbeddedKeyVerifier([]string{jwk.MLDSA65}))
+	dpopVerifier := dpop.DefaultVerifier(inmemory.DPoPProofs(), jwt.EmbeddedKeyVerifier([]string{jwk.MLDSA44Ed25519}))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()

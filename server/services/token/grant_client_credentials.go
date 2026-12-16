@@ -29,12 +29,55 @@ import (
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
 	"zntr.io/solid/sdk/rfcerrors"
+	sdktoken "zntr.io/solid/sdk/token"
 	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 )
 
+// ClientCredentialsGrant builds the RFC 6749 section 4.4 client-credentials
+// grant handler from the shared Deps. It reads only its own dependency
+// subset — the resource registry, the access-token generator and the token
+// store — and validates them at construction so a miswired assembly fails
+// fast.
+func ClientCredentialsGrant(deps *Deps) Grant {
+	return Grant{
+		GrantType: oidc.GrantTypeClientCredentials,
+		Validate: func() error {
+			var missing []string
+			if isNil(deps.Resources) {
+				missing = append(missing, "Resources")
+			}
+			if isNil(deps.AccessTokenGen) {
+				missing = append(missing, "AccessTokenGen")
+			}
+			if isNil(deps.Tokens) {
+				missing = append(missing, "Tokens")
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing dependencies: %v", missing)
+			}
+			return nil
+		},
+		Handle: func(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+			return clientCredentialsGrantHandler{
+				resources:      deps.Resources,
+				accessTokenGen: deps.AccessTokenGen,
+				tokens:         deps.Tokens,
+			}.handle(ctx, client, req)
+		},
+	}
+}
+
+// clientCredentialsGrantHandler closes over only the client_credentials
+// grant's deps.
+type clientCredentialsGrantHandler struct {
+	resources      storage.ResourceReader
+	accessTokenGen sdktoken.Generator
+	tokens         storage.Token
+}
+
 //nolint:gocyclo,funlen // linear RFC-ordered validation chain; each guard is a protocol requirement
-func (s *service) clientCredentials(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
+func (h clientCredentialsGrantHandler) handle(ctx context.Context, client *clientv1.Client, req *flowv1.TokenRequest) (*flowv1.TokenResponse, error) {
 	res := &flowv1.TokenResponse{}
 	grant := req.GetClientCredentials()
 
@@ -109,7 +152,7 @@ func (s *service) clientCredentials(ctx context.Context, client *clientv1.Client
 			res.Error = rfcerrors.InvalidTarget().Build()
 			return res, fmt.Errorf("multiple resource indicators are not supported (RFC 8707 section 3)")
 		}
-		if _, errRes := s.resources.GetByURI(ctx, req.Resource[0]); errRes != nil {
+		if _, errRes := h.resources.GetByURI(ctx, req.Resource[0]); errRes != nil {
 			if errors.Is(errRes, storage.ErrNotFound) {
 				res.Error = rfcerrors.InvalidTarget().Build()
 				return res, fmt.Errorf("unknown resource indicator '%s'", req.Resource[0])
@@ -123,7 +166,7 @@ func (s *service) clientCredentials(ctx context.Context, client *clientv1.Client
 	// against the resource registry — an attacker-controlled string never
 	// lands verbatim in the aud claim of the minted token.
 	if len(req.Resource) == 0 && req.Audience != nil && *req.Audience != "" {
-		if _, errAud := s.resources.GetByURI(ctx, *req.Audience); errAud != nil {
+		if _, errAud := h.resources.GetByURI(ctx, *req.Audience); errAud != nil {
 			if errors.Is(errAud, storage.ErrNotFound) {
 				res.Error = rfcerrors.InvalidTarget().Build()
 				return res, fmt.Errorf("unknown audience '%s'", *req.Audience)
@@ -168,7 +211,7 @@ func (s *service) clientCredentials(ctx context.Context, client *clientv1.Client
 	}
 
 	// Generate access token
-	at, err := s.generateAccessToken(ctx, client, tokenMeta, req.TokenConfirmation)
+	at, err := mintAccessToken(ctx, h.accessTokenGen, h.tokens, client, tokenMeta, req.TokenConfirmation)
 	if err != nil {
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to generate access token: %w", err)

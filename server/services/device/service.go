@@ -160,7 +160,6 @@ func (s *service) Authorize(ctx context.Context, req *flowv1.DeviceAuthorization
 		res.Error = rfcerrors.ServerError().Build()
 		return res, fmt.Errorf("unable to create device request: %w", err)
 	}
-	_ = expiresIn
 
 	// Assign device code
 	res.DeviceCode = deviceCode

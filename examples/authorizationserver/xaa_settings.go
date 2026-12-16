@@ -28,6 +28,7 @@ import (
 	"zntr.io/solid/sdk/jwk"
 	"zntr.io/solid/sdk/pairwise"
 	"zntr.io/solid/sdk/token/jwt"
+	"zntr.io/solid/server/assembly"
 	"zntr.io/solid/server/services/token"
 )
 
@@ -123,15 +124,14 @@ func loadXAAConfig() (*XAAConfig, error) {
 	return &cfg, nil
 }
 
-// xaaOptions assembles the token service options for the configured XAA
-// roles. A nil config disables both roles.
-func xaaOptions(cfg *XAAConfig, issuer string, signingKey jwk.KeyProviderFunc, algorithms []string) ([]token.Option, error) {
+// applyXAA fills the ID-JAG dependency slots of the assembly builder for
+// the configured XAA roles. A nil config disables both roles (slots stay
+// empty: the affected grants fail closed).
+func applyXAA(b assembly.Builder, cfg *XAAConfig, issuer string, signingKey jwk.KeyProviderFunc, algorithms []string) error {
 	if cfg == nil {
 		log.Printf("%s not set: ID-JAG issuance and redemption are disabled", xaaConfigEnvVar)
-		return nil, nil //nolint:nilnil // explicit absence
+		return nil
 	}
-
-	var opts []token.Option
 
 	// Resource AS role: redeem ID-JAGs from trusted federated issuers.
 	if len(cfg.TrustedIssuers) > 0 {
@@ -139,17 +139,14 @@ func xaaOptions(cfg *XAAConfig, issuer string, signingKey jwk.KeyProviderFunc, a
 		for issuerID, rawJWKS := range cfg.TrustedIssuers {
 			set, err := jwk.Parse(rawJWKS)
 			if err != nil {
-				return nil, fmt.Errorf("unable to parse JWKS for issuer %q: %w", issuerID, err)
+				return fmt.Errorf("unable to parse JWKS for issuer %q: %w", issuerID, err)
 			}
 			issuers[issuerID] = set
 		}
-		opts = append(opts,
-			token.WithIDJAGVerifier(
-				idjag.DefaultVerifier(issuer, &xaaIssuerResolver{issuers: issuers}, jwt.DefaultVerifier(nil, algorithms)),
-			),
-		)
+		b.WithOptions(assembly.WithIDJAGVerifier(
+			idjag.DefaultVerifier(issuer, &xaaIssuerResolver{issuers: issuers}, jwt.DefaultVerifier(nil, algorithms)),
+		))
 	}
-
 	// IdP role: issue ID-JAGs for trusted audiences.
 	if len(cfg.Audiences) > 0 {
 		audiences := make(map[string]*token.IDJAGResourceServer, len(cfg.Audiences))
@@ -159,14 +156,13 @@ func xaaOptions(cfg *XAAConfig, issuer string, signingKey jwk.KeyProviderFunc, a
 				ClientIDMapping: target.ClientIDMapping,
 			}
 		}
-		opts = append(opts, token.WithIDJAGIssuance(
-			idjag.DefaultSigner(jwt.IDJAG(defaultSigningAlgorithm, signingKey)),
-			&xaaAudienceResolver{audiences: audiences},
-			&xaaSubjectResolver{encoder: pairwise.Hash(xaaSubjectSalt())},
-		))
+		b.WithOptions(
+			assembly.WithIDJAGSigner(idjag.DefaultSigner(jwt.IDJAG(defaultSigningAlgorithm, signingKey))),
+			assembly.WithIDJAGAudienceResolver(&xaaAudienceResolver{audiences: audiences}),
+			assembly.WithIDJAGSubjectResolver(&xaaSubjectResolver{encoder: pairwise.Hash(xaaSubjectSalt())}),
+		)
 	}
-
-	return opts, nil
+	return nil
 }
 
 // xaaSubjectSalt returns the pairwise salt for ID-JAG subjects. Production
@@ -179,18 +175,16 @@ func xaaSubjectSalt() []byte {
 	return []byte("solid-example-xaa-default-salt")
 }
 
-// mustXAAOptions loads the XAA configuration and assembles the token
-// service options, exiting loudly on malformed configuration. The example
-// server signs with ML-DSA-65 (see settings.go); the ID-JAG signer uses
-// the same key material.
-func mustXAAOptions(issuer string) []token.Option {
+// mustXAAOptions loads the XAA configuration and fills the ID-JAG dependency
+// slots of the assembler, exiting loudly on malformed configuration. The
+// example server signs with composite ML-DSA (see settings.go); the ID-JAG signer
+// uses the same key material.
+func mustXAAOptions(b assembly.Builder, issuer string) {
 	cfg, err := loadXAAConfig()
 	if err != nil {
 		log.Fatalf("unable to load XAA configuration: %v", err)
 	}
-	opts, err := xaaOptions(cfg, issuer, keyProvider(), []string{jwk.MLDSA65})
-	if err != nil {
-		log.Fatalf("unable to assemble XAA options: %v", err)
+	if err := applyXAA(b, cfg, issuer, keyProvider(), []string{jwk.MLDSA44Ed25519}); err != nil {
+		log.Fatalf("unable to assemble XAA configuration: %v", err)
 	}
-	return opts
 }

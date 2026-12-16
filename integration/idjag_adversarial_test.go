@@ -58,8 +58,10 @@ const (
 	xaaIDJAGAlg = "ES256"
 )
 
-// newXAAStack wires a single issuer stack with in-memory storage.
-func newXAAStack(t *testing.T, issuer string, opts ...token.Option) (services.Token, storage.Client, storage.Token) {
+// newXAAStack wires a single issuer stack with in-memory storage. The
+// grant deps (ID-JAG verifier / issuance surfaces) are filled by the
+// caller's mutation of the returned-assembly deps via the withDeps hook.
+func newXAAStack(t *testing.T, issuer string, withDeps func(*token.Deps)) (services.Token, storage.Client, storage.Token) {
 	t.Helper()
 
 	clients := inmemory.Clients()
@@ -69,7 +71,19 @@ func newXAAStack(t *testing.T, issuer string, opts ...token.Option) (services.To
 	accessTokens := verifiable.Token(verifiable.UUIDv7Source(), []byte("xaa-at-key-"+issuer))
 	refreshTokens := verifiable.Token(verifiable.UUIDv7Source(), []byte("xaa-rt-key-"+issuer))
 
-	svc := token.NewWithOptions(accessTokens, refreshTokens, clients, nil, nil, nil, tokens, resources, opts...)
+	deps := fullDeps(accessTokens, refreshTokens, clients, nil, nil, nil, tokens, resources)
+	if withDeps != nil {
+		withDeps(deps)
+	}
+	// XAA stacks exercise jwt-bearer (redemption) and token-exchange
+	// (issuance) only; the session-dependent grants are not wired.
+	svc, err := token.New(deps,
+		token.JWTBearerGrant(deps),
+		token.TokenExchangeGrant(deps),
+	)
+	if err != nil {
+		t.Fatalf("unable to assemble token service: %v", err)
+	}
 	return svc, clients, tokens
 }
 
@@ -118,13 +132,11 @@ func newXAAHarness(t *testing.T) *xaaHarness {
 
 	// Register the RAS client first: the IdP's client mapping needs its
 	// assigned identifier (inmemory Register assigns a random client_id).
-	rasSvc, rasClients, _ := newXAAStack(t, resourceASIssuer,
-		token.WithIDJAGVerifier(
-			idjag.DefaultVerifier(resourceASIssuer, &staticXAAIssuerResolver{
-				issuers: map[string]jwk.Set{idpIssuer: idpPub},
-			}, jwt.DefaultVerifier(nil, []string{xaaIDJAGAlg})),
-		),
-	)
+	rasSvc, rasClients, _ := newXAAStack(t, resourceASIssuer, func(d *token.Deps) {
+		d.IDJAGVerifier = idjag.DefaultVerifier(resourceASIssuer, &staticXAAIssuerResolver{
+			issuers: map[string]jwk.Set{idpIssuer: idpPub},
+		}, jwt.DefaultVerifier(nil, []string{xaaIDJAGAlg}))
+	})
 	rasClient := xaaRegisterClient(t, rasClients, []string{oidc.GrantTypeJWTBearer})
 
 	// --- IdP stack (trust domain A) ---------------------------------
@@ -139,13 +151,11 @@ func newXAAHarness(t *testing.T) *xaaHarness {
 	idpSubjects := &staticXAASubjectResolver{
 		encoder: pairwise.Hash([]byte("xaa-integration-salt-0123456789")),
 	}
-	idpSvc, idpClients, idpTokens := newXAAStack(t, idpIssuer,
-		token.WithIDJAGIssuance(
-			idjag.DefaultSigner(jwt.IDJAG(xaaIDJAGAlg, func(context.Context) (jwk.Key, error) { return idpKey, nil })),
-			idpAudiences,
-			idpSubjects,
-		),
-	)
+	idpSvc, idpClients, idpTokens := newXAAStack(t, idpIssuer, func(d *token.Deps) {
+		d.IDJAGSigner = idjag.DefaultSigner(jwt.IDJAG(xaaIDJAGAlg, func(context.Context) (jwk.Key, error) { return idpKey, nil }))
+		d.IDJAGAudienceResolver = idpAudiences
+		d.IDJAGSubjectResolver = idpSubjects
+	})
 	idpClient := xaaRegisterClient(t, idpClients, []string{oidc.GrantTypeTokenExchange})
 
 	// Close the loop: the registered IdP client maps to the registered RAS
@@ -541,13 +551,11 @@ func TestIdentityChainingGrantLaundering(t *testing.T) {
 
 	// A third Authorization Server trusts the same IdP issuer but is
 	// NOT the audience of this grant.
-	thirdSvc, thirdClients, _ := newXAAStack(t, thirdASIssuer,
-		token.WithIDJAGVerifier(
-			idjag.DefaultVerifier(thirdASIssuer, &staticXAAIssuerResolver{
-				issuers: map[string]jwk.Set{idpIssuer: xaaIDPPublicSet(t, h.idpKey)},
-			}, jwt.DefaultVerifier(nil, []string{xaaIDJAGAlg})),
-		),
-	)
+	thirdSvc, thirdClients, _ := newXAAStack(t, thirdASIssuer, func(d *token.Deps) {
+		d.IDJAGVerifier = idjag.DefaultVerifier(thirdASIssuer, &staticXAAIssuerResolver{
+			issuers: map[string]jwk.Set{idpIssuer: xaaIDPPublicSet(t, h.idpKey)},
+		}, jwt.DefaultVerifier(nil, []string{xaaIDJAGAlg}))
+	})
 	thirdClient := xaaRegisterClient(t, thirdClients, []string{oidc.GrantTypeJWTBearer})
 
 	// The laundered redemption MUST fail: aud != the third AS issuer.

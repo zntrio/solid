@@ -16,7 +16,7 @@ sequenceDiagram
     participant S as Attestation server :8087
     participant AS as Authorization server
 
-    Note over S: boot: ML-DSA-65 key from fixture seed
+    Note over S: boot: composite ML-DSA key from fixture seed
     C->>S: POST /attestations/sign { clientPublicKey, clientId }
     S->>S: build attestation: iss=urn:solid:attestation-server, sub=clientId, cnf.jwk=clientPublicKey
     S->>S: sign with fixture key (typ oauth-client-attestation+jwt, jwk header)
@@ -30,10 +30,10 @@ sequenceDiagram
 
 ```text
 → POST http://127.0.0.1:8087/attestations/sign
-  {"clientId":"attestation-client","clientPublicKey":{"alg":"ML-DSA-65","kty":"AKP","pub":"D9jZffOb…"}}
+  {"clientId":"attestation-client","clientPublicKey":{"alg":"ML-DSA-44-Ed25519","kty":"AKP","pub":"D9jZffOb…"}}
 ← HTTP 200
   Content-Type: application/client-attestation+jwt; charset=utf-8
-  eyJhbGciOiJNTC1EU0EtNjUiLCJqd2siOnsiYWxnIjoiTUwtRFNBLTY1Iiwia2lkIjoi…
+  eyJhbGciOiJNTC1EU0EtNDQtRWQyNTUxOSIsImp3ayI6eyJhbGciOiJNTC1EU0EtNDQt…
 ```
 
 The AS fetches `/attestations/jwks` (served from the same fixture key) on

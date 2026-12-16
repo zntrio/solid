@@ -96,12 +96,13 @@ func IDJAG(alg string, keyProvider jwk.KeyProviderFunc) token.Signer {
 }
 
 // supportedSignAlgorithms is the JOSE signing algorithm allowlist for the
-// JWT signer: elliptic curves and ML-DSA only, no RSA / HS families and
-// no "none" (project security posture, RFC 8725 section 3.5).
+// JWT signer: elliptic curves and PQ/T composite ML-DSA only, no RSA / HS
+// families and no "none" (project security posture, RFC 8725 section 3.5).
 var supportedSignAlgorithms = map[string]struct{}{
 	"ES256": {}, "ES384": {}, "ES512": {},
-	"EdDSA":     {},
-	jwk.MLDSA44: {}, jwk.MLDSA65: {}, jwk.MLDSA87: {},
+	"EdDSA":          {},
+	jwk.MLDSA44ES256: {}, jwk.MLDSA65ES256: {}, jwk.MLDSA65ES384: {},
+	jwk.MLDSA87ES384: {}, jwk.MLDSA44Ed25519: {},
 }
 
 // enforceSignAlgorithmAllowlist rejects any signing algorithm outside the

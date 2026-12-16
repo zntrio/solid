@@ -682,19 +682,18 @@ func Test_service_ciba(t *testing.T) {
 				tt.prepare(sessions, tokens, accessTokens, refreshTokens)
 			}
 
-			s := &service{
+			h := cibaGrantHandler{
 				backchannelSessions: sessions,
 				tokens:              tokens,
 				accessTokenGen:      accessTokens,
-				refreshTokenGen:     refreshTokens,
 			}
-			got, err := s.ciba(tt.args.ctx, tt.args.client, tt.args.req)
+			got, err := h.handle(tt.args.ctx, tt.args.client, tt.args.req)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("service.ciba() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("cibaGrantHandler.handle() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if diff := cmp.Diff(got, tt.want, cmpOpts...); diff != "" {
-				t.Errorf("service.ciba() res = %s", diff)
+				t.Errorf("cibaGrantHandler.handle() res = %s", diff)
 			}
 		})
 	}

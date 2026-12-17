@@ -68,7 +68,7 @@ func IsClientIdentifierURL(id string) bool {
 		// check for dots.
 		return true
 	}
-	for _, seg := range strings.Split(trimmed, "/") {
+	for seg := range strings.SplitSeq(trimmed, "/") {
 		if seg == "." || seg == ".." {
 			return false
 		}

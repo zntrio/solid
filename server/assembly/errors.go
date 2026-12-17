@@ -48,10 +48,8 @@ func (e *missingDependencyError) Error() string {
 
 // addLine records a formatted report line if not already present.
 func (e *missingDependencyError) addLine(line string) {
-	for _, existing := range e.lines {
-		if existing == line {
-			return
-		}
+	if slices.Contains(e.lines, line) {
+		return
 	}
 	e.lines = append(e.lines, line)
 }

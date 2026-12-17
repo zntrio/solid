@@ -50,9 +50,13 @@ import (
 // exchange in the demo.
 var flowlogClient = flowlog.New()
 
-// tokenEndpoint is the AS token endpoint, overridable with
-// SOLID_EXAMPLE_ISSUER.
-var tokenEndpoint = exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080") + "/token"
+// issuer is the AS issuer identifier, overridable with
+// SOLID_EXAMPLE_ISSUER; it is also the sole audience value of the minted
+// JWT-SVID (draft §3.1 rule 3: aud contains only the issuer identifier).
+var issuer = exampleenv.Or("SOLID_EXAMPLE_ISSUER", "http://127.0.0.1:8080")
+
+// tokenEndpoint is the AS token endpoint.
+var tokenEndpoint = issuer + "/token"
 
 const (
 	bodyLimiterSize = 5 << 20 // 5 Mb
@@ -87,12 +91,13 @@ func run() error {
 	}
 
 	// Build the JWT-SVID (draft section 3.1): sub is the client SPIFFE ID,
-	// aud is the AS token endpoint as sole value, short lifetime, random jti.
+	// aud is the AS issuer identifier as sole value, short lifetime, random
+	// jti.
 	now := time.Now()
 	svid := gojwt.NewWithClaims(gojwt.SigningMethodES256, gojwt.MapClaims{
 		"iss": spiffedemo.ClientSPIFFEID,
 		"sub": spiffedemo.ClientSPIFFEID,
-		"aud": tokenEndpoint,
+		"aud": issuer,
 		"exp": now.Add(5 * time.Minute).Unix(),
 		"iat": now.Unix(),
 		"jti": random.String(16),

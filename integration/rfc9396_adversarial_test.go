@@ -201,9 +201,12 @@ func TestRFC9396_Adversarial_CrossGrantReuse(t *testing.T) {
 	require.Nil(t, resB.AccessToken)
 }
 
-// TestRFC9396_Adversarial_RefreshReplayEscalation asserts a stolen refresh
-// token cannot be used to escalate: after narrowing, replaying the revoked
-// (pre-rotation) token fails, and the narrowed family never widens back.
+// TestRFC9396_Adversarial_RefreshReplayEscalation asserts a refresh can
+// narrow the granted authorization_details but never exceed them: the
+// refresh token's granted set is the ceiling, so a request beyond it is
+// rejected (the AS never grants more than consented). The refresh token is
+// reusable (FAPI 2.0 section 5.3.2.1(9)): the response carries the access
+// token only, no rotated refresh token.
 func TestRFC9396_Adversarial_RefreshReplayEscalation(t *testing.T) {
 	h := newHarness(t)
 	client := h.registerConfidentialClient(t, []string{testRedirectURI}, []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken})
@@ -221,29 +224,29 @@ func TestRFC9396_Adversarial_RefreshReplayEscalation(t *testing.T) {
 	res, err := h.redeemCode(t, client.ClientId, code, verifier, testRedirectURI)
 	require.NoError(t, err)
 	require.Len(t, res.AccessToken.Metadata.AuthorizationDetails, 2)
-	stolen := res.RefreshToken.Value
+	refreshToken := res.RefreshToken.Value
 
-	// Narrow on refresh to the first entry.
-	rmsg := refreshGrantRequest(h.issuer, client.ClientId, stolen)
+	// Narrow on refresh to the first entry: the access token carries the
+	// narrowed set, and the response carries no refresh token.
+	rmsg := refreshGrantRequest(h.issuer, client.ClientId, refreshToken)
 	rmsg.AuthorizationDetails = []*tokenv1.AuthorizationDetail{both[0]}
 	h.authenticateClient(t, client.ClientId)
 	nres, nerr := h.tokenz.Token(t.Context(), rmsg)
 	require.NoError(t, nerr)
 	require.Len(t, nres.AccessToken.Metadata.AuthorizationDetails, 1)
+	require.Nil(t, nres.RefreshToken, "the refresh response must not carry a refresh token")
 
-	// The rotated family stays narrowed: requesting the full set on the
-	// next refresh is an escalation beyond the narrowed grant.
-	rmsg2 := refreshGrantRequest(h.issuer, client.ClientId, nres.RefreshToken.Value)
-	rmsg2.AuthorizationDetails = both
+	// A refresh requesting a detail beyond the granted set is rejected: the
+	// refresh token's granted set is the ceiling (the AS never grants more
+	// than consented).
+	exceeding := []*tokenv1.AuthorizationDetail{both[0], both[1], {Type: "account"}}
+	rmsg2 := refreshGrantRequest(h.issuer, client.ClientId, refreshToken)
+	rmsg2.AuthorizationDetails = exceeding
 	h.authenticateClient(t, client.ClientId)
 	wres, werr := h.tokenz.Token(t.Context(), rmsg2)
-	require.Error(t, werr, "a narrowed family must not widen back")
+	require.Error(t, werr, "a refresh must not exceed the granted authorization_details")
 	require.NotNil(t, wres.Error)
 	require.Equal(t, "invalid_authorization_details", wres.Error.Error)
-
-	// Replay of the stolen (revoked) pre-rotation token fails closed.
-	_, rerr := h.refresh(t, client.ClientId, stolen)
-	require.Error(t, rerr, "the pre-rotation refresh token must be revoked")
 }
 
 // TestRFC9396_Adversarial_JarSmuggledUnknownType asserts the JAR decoder

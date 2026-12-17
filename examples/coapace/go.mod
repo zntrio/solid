@@ -15,8 +15,8 @@ replace zntr.io/solid => ../../
 
 require (
 	github.com/lestrrat-go/jwx/v3 v3.4.0
-	github.com/pion/dtls/v3 v3.1.14
-	github.com/plgd-dev/go-coap/v3 v3.5.4
+	github.com/pion/dtls/v3 v3.1.16
+	github.com/plgd-dev/go-coap/v3 v3.9.2
 	github.com/veraison/go-cose v1.3.0
 	zntr.io/solid v0.0.0-00010101000000-000000000000
 )
@@ -37,15 +37,14 @@ require (
 	github.com/lestrrat-go/httprc/v3 v3.0.6 // indirect
 	github.com/lestrrat-go/option/v2 v2.0.0 // indirect
 	github.com/pion/logging v0.2.4 // indirect
-	github.com/pion/transport/v5 v5.0.0 // indirect
+	github.com/pion/transport/v5 v5.1.6 // indirect
 	github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/valyala/fastjson v1.6.10 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
-	go.uber.org/atomic v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
-	golang.org/x/exp v0.0.0-20260820142414-ca536658362e // indirect
+	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

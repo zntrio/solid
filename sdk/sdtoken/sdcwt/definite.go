@@ -117,10 +117,7 @@ func scanItemHead(raw []byte, i int) (itemHead, error) {
 		return itemHead{}, fmt.Errorf("%w: truncated argument at offset %d", ErrInvalidSDCWT, i)
 	}
 	next := i + 1 + argLen
-	remaining := len(raw) - next
-	if remaining < 0 {
-		remaining = 0
-	}
+	remaining := max(len(raw)-next, 0)
 	return itemHead{
 		major:     major,
 		arg:       decodeArgument(raw[i+1:i+1+argLen], additional),

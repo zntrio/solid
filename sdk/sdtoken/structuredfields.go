@@ -101,7 +101,7 @@ func parseSFStringList(line string) ([]string, error) {
 	}
 
 	var out []string
-	for _, member := range strings.Split(trimmed, ",") {
+	for member := range strings.SplitSeq(trimmed, ",") {
 		member = strings.Trim(member, " \t")
 		if member == "" {
 			return nil, fmt.Errorf("%w: empty list member", ErrStructuredField)

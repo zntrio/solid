@@ -124,7 +124,7 @@ func TestRFC9396_TokenEndpointNarrowing_6(t *testing.T) {
 	require.True(t, proto.Equal(both[0], rr.AccessToken.Metadata.AuthorizationDetails[0]))
 
 	// Narrowing further on refresh is permitted within the granted set.
-	rmsg := refreshGrantRequest(h.issuer, client.ClientId, rr.RefreshToken.Value)
+	rmsg := refreshGrantRequest(h.issuer, client.ClientId, res.RefreshToken.Value)
 	rmsg.AuthorizationDetails = []*tokenv1.AuthorizationDetail{both[0]}
 	h.authenticateClient(t, client.ClientId)
 	nres, nerr := h.tokenz.Token(t.Context(), rmsg)

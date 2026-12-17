@@ -45,9 +45,9 @@ type clientAuthenticationService struct {
 // authentication service. It mirrors the httpkit middleware: the
 // presentation layer forwards the credential inputs extracted from its own
 // request encoding (client assertion, attestation pair, TLS client
-// certificate, receiving endpoint), and the adapter enforces the
-// authentication semantics. The spiffeBundles source provides the
-// trust-domain signing keys for the SPIFFE methods
+// certificate), and the adapter enforces the authentication semantics. The
+// spiffeBundles source provides the trust-domain signing keys for the SPIFFE
+// methods
 // (draft-ietf-oauth-spiffe-client-auth-02); dpopProofs is the shared DPoP
 // proof (jti) store.
 func ClientAuthentication(clients storage.ClientReader, issuer string,

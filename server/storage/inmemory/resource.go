@@ -19,6 +19,7 @@ package inmemory
 
 import (
 	"context"
+	"maps"
 
 	resourcev1 "zntr.io/solid/api/oidc/resource/v1"
 	"zntr.io/solid/server/storage"
@@ -97,9 +98,7 @@ func Resources() storage.Resource {
 func ResourcesWith(indicators ...string) storage.Resource {
 	base := Resources().(*resourceStorage) //nolint:forcetypeassert // Resources returns *resourceStorage
 	backend := make(map[string]*resourcev1.Resource, len(base.backend)+len(indicators))
-	for urn, r := range base.backend {
-		backend[urn] = r
-	}
+	maps.Copy(backend, base.backend)
 	for _, urn := range indicators {
 		if urn == "" {
 			continue

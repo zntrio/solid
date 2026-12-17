@@ -130,7 +130,7 @@ func TestFetch(t *testing.T) {
 			}
 			// ...then the body drips past DefaultTimeout (12s total, well
 			// beyond the 10s deadline but quick to tear down).
-			for i := 0; i < 24; i++ {
+			for range 24 {
 				time.Sleep(500 * time.Millisecond)
 				_, _ = w.Write(make([]byte, 10))
 				if flusher != nil {

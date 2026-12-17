@@ -120,15 +120,13 @@ func TestRFC9700_CodeReplayRace_4_5(t *testing.T) {
 		results []bool
 	)
 	for range attempts {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			res, err := h.redeemCode(t, client.ClientId, code, verifier, testRedirectURI)
 			ok := err == nil && res != nil && res.AccessToken != nil
 			mu.Lock()
 			results = append(results, ok)
 			mu.Unlock()
-		}()
+		})
 	}
 	wg.Wait()
 

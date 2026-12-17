@@ -22,6 +22,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 
@@ -365,9 +366,7 @@ func TestCompositeJWKRejectsBadInput(t *testing.T) {
 	}
 	withMember := func(mutate func(m map[string]any)) []byte {
 		m := map[string]any{}
-		for k, v := range vec {
-			m[k] = v
-		}
+		maps.Copy(m, vec)
 		mutate(m)
 		data, err := json.Marshal(m)
 		if err != nil {

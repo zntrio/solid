@@ -204,14 +204,11 @@ func (p *clientAttestationAuthentication) Authenticate(ctx context.Context, req 
 	// The signature has been verified by ParseWithClaims against the
 	// cnf-bound client key (draft section 5.1, rule 3; section 7.2, rule 5).
 
-	// PoP audience: draft-ietf-oauth-security-topics-update-03 section
-	// 2.1.2 (documented deviation): the aud MUST be the AS issuer
-	// identifier (section 2.1.2.1) or the exact endpoint that received the
-	// assertion (section 2.1.2.2).
-	receivingEndpoint := req.GetEndpoint()
-	if claims.Audience != p.issuer && (receivingEndpoint == "" || claims.Audience != receivingEndpoint) {
+	// PoP audience: the aud MUST be the AS issuer identifier (FAPI 2.0
+	// default posture — the receiving-endpoint alternative is not offered).
+	if claims.Audience != p.issuer {
 		res.Error = rfcerrors.InvalidClientAttestation().Build()
-		return res, fmt.Errorf("PoP aud %q does not match issuer identifier %q nor receiving endpoint %q", claims.Audience, p.issuer, receivingEndpoint)
+		return res, fmt.Errorf("PoP aud %q does not match issuer identifier %q", claims.Audience, p.issuer)
 	}
 
 	// PoP freshness (draft section 7.2, rule 6): local policy requires the

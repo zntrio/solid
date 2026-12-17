@@ -35,7 +35,6 @@ import (
 	random "zntr.io/solid/sdk/random"
 	"zntr.io/solid/sdk/rfcerrors"
 	tokenmock "zntr.io/solid/sdk/token/mock"
-	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 	storagemock "zntr.io/solid/server/storage/mock"
 )
@@ -1435,7 +1434,7 @@ func Test_service_authorizationCode(t *testing.T) {
 							Code:         "1234567891234567890",
 							CodeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
 							RedirectUri:  "https://client.example.org/cb",
-							DpopJkt:      types.StringRef("0ZCat6lh5RWAddz9W0j43PFtzl6Ph2K54NfLxQXT2M8"),
+							DpopJkt:      new("0ZCat6lh5RWAddz9W0j43PFtzl6Ph2K54NfLxQXT2M8"),
 						},
 					},
 					// Token-endpoint DPoP proof confirmation, as set by the
@@ -1509,7 +1508,7 @@ func Test_service_authorizationCode(t *testing.T) {
 							Code:         "1234567891234567890",
 							CodeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
 							RedirectUri:  "https://client.example.org/cb",
-							DpopJkt:      types.StringRef("attacker-key-thumbprint-not-the-bound-one"),
+							DpopJkt:      new("attacker-key-thumbprint-not-the-bound-one"),
 						},
 					},
 					TokenConfirmation: &tokenv1.TokenConfirmation{Jkt: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},

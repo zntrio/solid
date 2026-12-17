@@ -498,7 +498,8 @@ func validAuthorizationRequest(clientID, verifier, redirectURI string) *flowv1.A
 		Audience:            "urn:example:cooperation-context",
 		CodeChallenge:       s256Challenge(verifier),
 		CodeChallengeMethod: oidc.CodeChallengeMethodSha256,
-		// JARM enforcement: the code flow requires a JWT response mode.
+		// JARM is optional under the FAPI 2.0 default posture; this
+		// request uses a JWT response mode.
 		ResponseMode: new(oidc.ResponseModeQueryJWT),
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -81,9 +82,7 @@ func (enc *tokenEncoder) Encode(ctx context.Context, ar *flowv1.AuthorizationReq
 
 	// Merge the envelope claims: injected values win (they are the JOSE
 	// envelope and the claims without a proto representation).
-	for k, v := range enc.envelope {
-		claims[k] = v
-	}
+	maps.Copy(claims, enc.envelope)
 
 	// Sign request
 	req, err := enc.signer.Sign(ctx, claims)

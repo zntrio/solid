@@ -159,11 +159,10 @@ func BenchmarkClientCredentialsGrantFlow(b *testing.B) {
 	}
 }
 
-// benchmarkRefreshTokenGrantFlow measures the refresh grant. The store
-// rotates the refresh token on every use (RFC 9700 section 4.14.2), so the
-// benchmark chains the rotated refresh token from one iteration to the
-// next; only the first mint (before ResetTimer) is excluded from the
-// measurement.
+// benchmarkRefreshTokenGrantFlow measures the refresh grant. The refresh
+// token is reusable (FAPI 2.0 section 5.3.2.1(9) — rotation is prohibited),
+// so the benchmark re-presents the same token each iteration; only the first
+// mint (before ResetTimer) is excluded from the measurement.
 func benchmarkRefreshTokenGrantFlow(b *testing.B, h *harness) {
 	client := h.registerConfidentialClient(b, []string{testRedirectURI}, []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken})
 
@@ -179,10 +178,9 @@ func benchmarkRefreshTokenGrantFlow(b *testing.B, h *harness) {
 		if res.Error != nil {
 			b.Fatalf("refresh grant error: %s", res.Error.Error)
 		}
-		if res.RefreshToken == nil {
-			b.Fatal("refresh grant must rotate the refresh token")
+		if res.RefreshToken != nil {
+			b.Fatal("refresh grant must not rotate the refresh token")
 		}
-		refreshToken = res.RefreshToken.Value
 	}
 }
 

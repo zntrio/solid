@@ -151,7 +151,7 @@ func TestResolver(t *testing.T) {
 
 	t.Run("ImplementsResolver", func(t *testing.T) {
 		var _ Resolver = NewResolver(&stubFetcher{})
-		var _ interface{} = &clientv1.Client{}
+		var _ any = &clientv1.Client{}
 	})
 }
 

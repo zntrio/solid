@@ -24,6 +24,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 
@@ -159,24 +160,22 @@ func newHPKEPQHarness(t testing.TB, alg string) *hpkePQHarness {
 	clientAuth := clientauthentication.PrivateKeyJWT(clients, proofs, testIssuer, []string{"ES256"})
 
 	return &hpkePQHarness{
-		harness: harness{
-			issuer:              testIssuer,
-			clients:             clients,
-			tokens:              tokens,
-			resources:           resources,
-			proofs:              proofs,
-			authRequests:        authRequests,
-			authSessions:        authSessions,
-			deviceSessions:      deviceSessions,
-			backchannelSessions: backchannelSessions,
-			userCodeAttempts:    userCodeAttempts,
-			authz:               authz,
-			tokenz:              tokenz,
-			devicez:             devicez,
-			backchannelz:        backchannelz,
-			clientAuth:          clientAuth,
-			sig:                 es256Profile{},
-		},
+		issuer:               testIssuer,
+		clients:              clients,
+		tokens:               tokens,
+		resources:            resources,
+		proofs:               proofs,
+		authRequests:         authRequests,
+		authSessions:         authSessions,
+		deviceSessions:       deviceSessions,
+		backchannelSessions:  backchannelSessions,
+		userCodeAttempts:     userCodeAttempts,
+		authz:                authz,
+		tokenz:               tokenz,
+		devicez:              devicez,
+		backchannelz:         backchannelz,
+		clientAuth:           clientAuth,
+		sig:                  es256Profile{},
 		signingPrivateKey:    signingPrivateKey,
 		signingSet:           signingSet,
 		encryptionPrivateKey: encryptionPrivateKey,
@@ -273,8 +272,10 @@ func TestHPKEPQAccessTokenRoundTrip(t *testing.T) {
 }
 
 // TestHPKEPQRefreshGrantSurvivesEncryption redeems a code, refreshes with
-// the encrypted refresh token, and asserts the new tokens are also PQ JWEs
-// — proving the value-indexed storage path survives the PQ format.
+// the encrypted refresh token, and asserts the new access token is also a
+// PQ JWE — proving the value-indexed storage path survives the PQ format.
+// The refresh token is reusable (FAPI 2.0 section 5.3.2.1(9)): the response
+// carries no rotated refresh token.
 func TestHPKEPQRefreshGrantSurvivesEncryption(t *testing.T) {
 	for _, suite := range hpkePQSuites {
 		t.Run(suite.name, func(t *testing.T) {
@@ -284,12 +285,14 @@ func TestHPKEPQRefreshGrantSurvivesEncryption(t *testing.T) {
 			require.NotEmpty(t, res.RefreshToken.Value, "token response must carry a refresh token")
 			isPQJWE(t, res.RefreshToken.Value, suite.alg, suite.ke)
 
-			// Refresh grant with the encrypted refresh token.
+			// Refresh grant with the encrypted refresh token. The refresh
+			// token is reusable (FAPI 2.0 section 5.3.2.1(9)): the response
+			// carries the access token only, no rotated refresh token.
 			refreshed, err := h.refresh(t, clientID, res.RefreshToken.Value)
 			require.NoError(t, err, "refresh grant must succeed with the encrypted refresh token")
 			require.NotNil(t, refreshed, "refresh response must not be nil")
 			require.NotEmpty(t, refreshed.AccessToken.Value, "refresh response must carry a new access token")
-			require.NotEmpty(t, refreshed.RefreshToken.Value, "refresh response must carry a new refresh token")
+			require.Nil(t, refreshed.RefreshToken, "the refresh response must not carry a refresh token")
 
 			// New tokens are PQ JWEs too, and decrypt+verify.
 			isPQJWE(t, refreshed.AccessToken.Value, suite.alg, suite.ke)
@@ -517,9 +520,7 @@ func TestHPKEPQMalformedJWEsRejected(t *testing.T) {
 
 			rewrite := func(mutate func(map[string]any)) string {
 				h := map[string]any{}
-				for k, v := range header {
-					h[k] = v
-				}
+				maps.Copy(h, header)
 				mutate(h)
 				encoded, err := json.Marshal(h)
 				require.NoError(t, err)

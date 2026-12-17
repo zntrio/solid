@@ -19,6 +19,7 @@ package sdtoken
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -89,8 +90,8 @@ func walkKeyOrders(m any) []any {
 				strs = append(strs, fmt.Sprintf("%v", kk))
 			}
 		}
-		sort.Slice(uints, func(i, j int) bool { return uints[i] < uints[j] })
-		sort.Slice(ints, func(i, j int) bool { return ints[i] < ints[j] })
+		slices.Sort(uints)
+		slices.Sort(ints)
 		sort.Strings(strs)
 		out := make([]any, 0, len(uints)+len(ints)+len(strs))
 		for _, k := range uints {

@@ -19,6 +19,7 @@ package assembly
 
 import (
 	"fmt"
+	"maps"
 )
 
 // builder assembles an authorization server configuration from a set of
@@ -100,9 +101,7 @@ func (b *builder) Build() (*Configuration, error) {
 	copy(features, b.features)
 
 	deps := make(map[DepKey]any, len(b.deps))
-	for k, v := range b.deps {
-		deps[k] = v
-	}
+	maps.Copy(deps, b.deps)
 
 	return &Configuration{
 		issuer:   b.issuer,

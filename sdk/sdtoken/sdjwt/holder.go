@@ -23,6 +23,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"zntr.io/solid/sdk/sdtoken"
@@ -101,13 +102,14 @@ func (h *holder) Present(ctx context.Context, issued string, selected ...string)
 	}
 
 	// Step 5: reassemble JWT~sel1~...~selN~.
-	out := parsed.IssuerSignedJWT
+	var out strings.Builder
+	out.WriteString(parsed.IssuerSignedJWT)
 	for _, s := range selected {
-		out += "~" + s
+		out.WriteString("~" + s)
 	}
-	out += "~"
+	out.WriteString("~")
 
-	return out, nil
+	return out.String(), nil
 }
 
 // KeyBind attaches a KB-JWT to a presentation (RFC 9901 section 4.3),

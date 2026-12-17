@@ -302,7 +302,7 @@ func (h *tokenExchangeGrantHandler) tokenExchangeAccessToken(ctx context.Context
 	scope := st.Metadata.Scope
 	if req.Scope != nil && *req.Scope != "" {
 		subject := types.StringArray(strings.Fields(st.Metadata.Scope))
-		for _, s := range strings.Fields(*req.Scope) {
+		for s := range strings.FieldsSeq(*req.Scope) {
 			if !subject.Contains(s) {
 				res.Error = rfcerrors.InvalidScope().Build()
 				return fmt.Errorf("requested scope '%s' exceeds subject token scope", *req.Scope)

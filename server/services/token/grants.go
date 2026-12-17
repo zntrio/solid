@@ -116,10 +116,9 @@ const minPollInterval = 5
 func enforcePollInterval(session pollTiming, persist func() error) (*corev1.Error, error) {
 	now := timeFunc().Unix()
 
-	interval := session.getInterval()
-	if interval < minPollInterval {
-		interval = minPollInterval // RFC 8628 section 3.2 default
-	}
+	interval := max(session.getInterval(),
+		// RFC 8628 section 3.2 default
+		minPollInterval)
 	if session.getLast() != 0 && now < session.getLast()+interval {
 		// RFC 8628 section 3.5 / CIBA section 11: interval MUST increase
 		// by 5 seconds for this and all subsequent requests.

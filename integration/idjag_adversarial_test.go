@@ -516,7 +516,7 @@ func TestIDJAGAdversarial(t *testing.T) {
 
 	t.Run("valid ID-JAG remains replayable until expiry", func(t *testing.T) {
 		// draft section 4.4.3: the ID-JAG can be re-submitted until exp.
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			res, err := h.rasTokenz.Token(context.Background(), xaaRedeemRequest(h.rasClient.ClientId, validIDJAG))
 			require.NoError(t, err)
 			require.Nil(t, res.Error)

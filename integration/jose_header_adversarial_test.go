@@ -23,6 +23,7 @@ import (
 	cryptoRand "crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"testing"
 	"time"
 
@@ -59,9 +60,7 @@ func joseSignWithKey(t *testing.T, key jwxjwk.Key, header map[string]any, claims
 	require.NoError(t, jwxjwk.Export(key, &rawKey))
 
 	tok := gojwt.NewWithClaims(gojwt.SigningMethodES256, claims)
-	for k, v := range header {
-		tok.Header[k] = v
-	}
+	maps.Copy(tok.Header, header)
 	raw, err := tok.SignedString(rawKey)
 	require.NoError(t, err)
 	return raw
@@ -80,14 +79,15 @@ func joseAttackerKey(t *testing.T) jwxjwk.Key {
 }
 
 // joseValidClaims assembles a fully valid private_key_jwt claim set for
-// the given client (aud = the token endpoint).
+// the given client (aud = the issuer identifier — the FAPI 2.0 issuer-only
+// audience).
 func joseValidClaims(clientID string) gojwt.MapClaims {
 	now := uint64(time.Now().Unix())
 	return gojwt.MapClaims{
 		"jti": "jose-adversarial-" + clientID,
 		"sub": clientID,
 		"iss": clientID,
-		"aud": testTokenEndpoint,
+		"aud": testIssuer,
 		"exp": now + 300,
 		"iat": now,
 	}

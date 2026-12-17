@@ -34,7 +34,6 @@ import (
 	"zntr.io/solid/sdk/authzdetails"
 	generatormock "zntr.io/solid/sdk/generator/mock"
 	"zntr.io/solid/sdk/rfcerrors"
-	"zntr.io/solid/sdk/types"
 	"zntr.io/solid/server/storage"
 	storagemock "zntr.io/solid/server/storage/mock"
 )
@@ -110,7 +109,7 @@ func Test_service_Authorize(t *testing.T) {
 					Issuer:  "",
 					Subject: "foo",
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+						RequestUri: new("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 					},
 				},
 			},
@@ -127,7 +126,7 @@ func Test_service_Authorize(t *testing.T) {
 					Issuer:  "https://honest.as.example",
 					Subject: "",
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+						RequestUri: new("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 					},
 				},
 			},
@@ -145,7 +144,7 @@ func Test_service_Authorize(t *testing.T) {
 					Issuer:  "https://honest.as.example",
 					Subject: "foo",
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("123-456-789"),
+						RequestUri: new("123-456-789"),
 					},
 				},
 			},
@@ -167,7 +166,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+						RequestUri: new("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 					},
 				},
 			},
@@ -190,7 +189,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+						RequestUri: new("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 					},
 				},
 			},
@@ -213,7 +212,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+						RequestUri: new("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 					},
 				},
 			},
@@ -368,7 +367,7 @@ func Test_service_Authorize(t *testing.T) {
 						CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 						CodeChallengeMethod: "S256",
 						ResponseMode:        new(oidc.ResponseModeQueryJWT),
-						Prompt:              types.StringRef(oidc.PromptLogin),
+						Prompt:              new(oidc.PromptLogin),
 					},
 				},
 			},
@@ -409,7 +408,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+						RequestUri: new("urn:solid:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 					},
 				},
 			},
@@ -425,7 +424,7 @@ func Test_service_Authorize(t *testing.T) {
 					RedirectUri:         "https://client.example.org/cb",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
 				}, nil)
 			},
 			wantErr: true,
@@ -445,7 +444,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:Jny1CLd0EZAD0tNnDsmR56gVPhsKk9ac"),
+						RequestUri: new("urn:solid:Jny1CLd0EZAD0tNnDsmR56gVPhsKk9ac"),
 					},
 				},
 			},
@@ -462,7 +461,7 @@ func Test_service_Authorize(t *testing.T) {
 					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
 				}, nil)
 				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
 					GrantTypes:    []string{oidc.GrantTypeAuthorizationCode},
@@ -500,7 +499,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:LoopbackPortVariance0000000000"),
+						RequestUri: new("urn:solid:LoopbackPortVariance0000000000"),
 					},
 				},
 			},
@@ -517,7 +516,7 @@ func Test_service_Authorize(t *testing.T) {
 					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
 				}, nil)
 				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
 					GrantTypes:    []string{oidc.GrantTypeAuthorizationCode},
@@ -555,7 +554,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:LoopbackPathDiff000000000000000"),
+						RequestUri: new("urn:solid:LoopbackPathDiff000000000000000"),
 					},
 				},
 			},
@@ -572,7 +571,7 @@ func Test_service_Authorize(t *testing.T) {
 					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
 				}, nil)
 				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
 					GrantTypes:    []string{oidc.GrantTypeAuthorizationCode},
@@ -597,7 +596,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:NonLoopbackPort00000000000000000"),
+						RequestUri: new("urn:solid:NonLoopbackPort00000000000000000"),
 					},
 				},
 			},
@@ -614,7 +613,7 @@ func Test_service_Authorize(t *testing.T) {
 					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
 				}, nil)
 				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
 					GrantTypes:    []string{oidc.GrantTypeAuthorizationCode},
@@ -639,7 +638,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:FragmentRedirect000000000000000000"),
+						RequestUri: new("urn:solid:FragmentRedirect000000000000000000"),
 					},
 				},
 			},
@@ -656,7 +655,43 @@ func Test_service_Authorize(t *testing.T) {
 					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
+				}, nil)
+			},
+			wantErr: true,
+			want: &flowv1.AuthorizeResponse{
+				Issuer: "https://honest.as.example",
+				Error:  rfcerrors.InvalidRequest().State("oESIiuoybVxAJ5fAKmxxM6s2CnVic6zU").Build(),
+				State:  "oESIiuoybVxAJ5fAKmxxM6s2CnVic6zU",
+			},
+		},
+		{
+			name: "non-loopback http redirect_uri rejected (FAPI 2.0 section 5.3.2.2(8))",
+			args: args{
+				ctx: context.Background(),
+				req: &flowv1.AuthorizeRequest{
+					Issuer:  "https://honest.as.example",
+					Subject: "foo",
+					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
+					Request: &flowv1.AuthorizationRequest{
+						RequestUri: new("urn:solid:NonLoopbackHTTPRedirect0000000000"),
+					},
+				},
+			},
+			prepare: func(ar *storagemock.MockAuthorizationRequest, _ *storagemock.MockClientReader, _ *storagemock.MockAuthorizationCodeSessionWriter, _ *generatormock.MockAuthorizationCode, mru *generatormock.MockRequestURI) {
+				mru.EXPECT().Validate(gomock.Any(), "https://honest.as.example", "urn:solid:NonLoopbackHTTPRedirect0000000000").Return(nil)
+				ar.EXPECT().DeleteAndGet(gomock.Any(), "https://honest.as.example", "urn:solid:NonLoopbackHTTPRedirect0000000000").Return(&flowv1.AuthorizationRequest{
+					Audience:            "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
+					ResponseType:        "code",
+					Scope:               "openid profile email",
+					ClientId:            "s6BhdRkqt3",
+					State:               "oESIiuoybVxAJ5fAKmxxM6s2CnVic6zU",
+					Nonce:               "XDwbBH4MokU8BmrZ",
+					RedirectUri:         "http://client.example.org/cb",
+					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
+					CodeChallengeMethod: "S256",
+					ResponseMode:        new(oidc.ResponseModeQueryJWT),
+					Prompt:              new(oidc.PromptConsent),
 				}, nil)
 			},
 			wantErr: true,
@@ -675,7 +710,7 @@ func Test_service_Authorize(t *testing.T) {
 					Subject: "foo",
 					Client:  &clientv1.Client{ClientId: "s6BhdRkqt3"},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("urn:solid:Jny1CLd0EZAD0tNnDsmR56gVPhsKk9ac"),
+						RequestUri: new("urn:solid:Jny1CLd0EZAD0tNnDsmR56gVPhsKk9ac"),
 					},
 				},
 			},
@@ -746,7 +781,7 @@ func Test_service_Authorize(t *testing.T) {
 						CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 						CodeChallengeMethod: "S256",
 						ResponseMode:        new(oidc.ResponseModeQueryJWT),
-						DpopJkt:             types.StringRef("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+						DpopJkt:             new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
 					},
 				},
 			},
@@ -934,7 +969,7 @@ func Test_service_Register(t *testing.T) {
 					Issuer: "https://honest.as.example",
 					Client: &clientv1.Client{},
 					Request: &flowv1.AuthorizationRequest{
-						RequestUri: types.StringRef("1234567890"),
+						RequestUri: new("1234567890"),
 					},
 				},
 			},
@@ -997,7 +1032,7 @@ func Test_service_Register(t *testing.T) {
 						CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 						CodeChallengeMethod: "S256",
 						ResponseMode:        new(oidc.ResponseModeQueryJWT),
-						Prompt:              types.StringRef(oidc.PromptConsent),
+						Prompt:              new(oidc.PromptConsent),
 					},
 				},
 			},
@@ -1035,7 +1070,7 @@ func Test_service_Register(t *testing.T) {
 						CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 						CodeChallengeMethod: "S256",
 						ResponseMode:        new(oidc.ResponseModeQueryJWT),
-						Prompt:              types.StringRef(oidc.PromptConsent),
+						Prompt:              new(oidc.PromptConsent),
 					},
 				},
 			},
@@ -1074,7 +1109,7 @@ func Test_service_Register(t *testing.T) {
 						CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 						CodeChallengeMethod: "S256",
 						ResponseMode:        new(oidc.ResponseModeQueryJWT),
-						Prompt:              types.StringRef(oidc.PromptConsent),
+						Prompt:              new(oidc.PromptConsent),
 					},
 				},
 			},
@@ -1098,7 +1133,7 @@ func Test_service_Register(t *testing.T) {
 					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
 				})).Return(uint64(90), fmt.Errorf("foo"))
 			},
 			wantErr: true,
@@ -1126,7 +1161,7 @@ func Test_service_Register(t *testing.T) {
 						CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 						CodeChallengeMethod: "S256",
 						ResponseMode:        new(oidc.ResponseModeQueryJWT),
-						Prompt:              types.StringRef(oidc.PromptConsent),
+						Prompt:              new(oidc.PromptConsent),
 					},
 				},
 			},
@@ -1150,7 +1185,7 @@ func Test_service_Register(t *testing.T) {
 					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 					CodeChallengeMethod: "S256",
 					ResponseMode:        new(oidc.ResponseModeQueryJWT),
-					Prompt:              types.StringRef(oidc.PromptConsent),
+					Prompt:              new(oidc.PromptConsent),
 				})).Return(uint64(90), nil)
 			},
 			wantErr: false,
@@ -1184,7 +1219,7 @@ func Test_service_Register(t *testing.T) {
 						CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
 						CodeChallengeMethod: "S256",
 						ResponseMode:        new(oidc.ResponseModeQueryJWT),
-						Prompt:              types.StringRef(oidc.PromptConsent),
+						Prompt:              new(oidc.PromptConsent),
 					},
 				},
 			},

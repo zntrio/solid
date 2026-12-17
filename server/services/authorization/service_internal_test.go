@@ -435,6 +435,61 @@ func Test_service_validate(t *testing.T) {
 			want:    nil,
 		},
 		{
+			name: "plain query response_mode accepted (FAPI 2.0 default posture)",
+			args: args{
+				ctx: context.Background(),
+				req: &flowv1.AuthorizationRequest{
+					Audience:            "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
+					ResponseType:        "code",
+					Scope:               "openid profile email",
+					ClientId:            "s6BhdRkqt3",
+					State:               "oESIiuoybVxAJ5fAKmxxM6s2CnVic6zU",
+					Nonce:               "XDwbBH4MokU8BmrZ",
+					RedirectUri:         "https://client.example.org/cb",
+					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
+					CodeChallengeMethod: "S256",
+					ResponseMode:        new(oidc.ResponseModeQuery),
+				},
+			},
+			prepare: func(clients *storagemock.MockClientReader) {
+				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
+					GrantTypes:    []string{oidc.GrantTypeAuthorizationCode},
+					ResponseTypes: []string{"code"},
+					ResponseModes: []string{oidc.ResponseModeQuery},
+					RedirectUris:  []string{"https://client.example.org/cb"},
+				}, nil)
+			},
+			wantErr: false,
+			want:    nil,
+		},
+		{
+			name: "absent response_mode accepted (FAPI 2.0 default posture)",
+			args: args{
+				ctx: context.Background(),
+				req: &flowv1.AuthorizationRequest{
+					Audience:            "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
+					ResponseType:        "code",
+					Scope:               "openid profile email",
+					ClientId:            "s6BhdRkqt3",
+					State:               "oESIiuoybVxAJ5fAKmxxM6s2CnVic6zU",
+					Nonce:               "XDwbBH4MokU8BmrZ",
+					RedirectUri:         "https://client.example.org/cb",
+					CodeChallenge:       "K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U",
+					CodeChallengeMethod: "S256",
+				},
+			},
+			prepare: func(clients *storagemock.MockClientReader) {
+				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
+					GrantTypes:    []string{oidc.GrantTypeAuthorizationCode},
+					ResponseTypes: []string{"code"},
+					ResponseModes: []string{oidc.ResponseModeQuery},
+					RedirectUris:  []string{"https://client.example.org/cb"},
+				}, nil)
+			},
+			wantErr: false,
+			want:    nil,
+		},
+		{
 			name: "unsupported response_mode",
 			args: args{
 				ctx: context.Background(),

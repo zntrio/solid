@@ -24,7 +24,9 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/binary"
+	"maps"
 	"math"
+	"slices"
 	"testing"
 
 	cbor "github.com/fxamacker/cbor/v2"
@@ -530,9 +532,7 @@ func TestSDCWTAdversarial(t *testing.T) {
 		}
 		// typ is protected: re-sign with the swapped typ.
 		ph := cose.ProtectedHeader{}
-		for k, v := range msg.Headers.Protected {
-			ph[k] = v
-		}
+		maps.Copy(ph, msg.Headers.Protected)
 		ph[cose.HeaderLabelType] = sdcwt.MediaTypeKbCWT
 		msg.Headers.Protected = ph
 		msg.Headers.RawProtected = nil
@@ -562,9 +562,7 @@ func TestSDCWTAdversarial(t *testing.T) {
 			t.Fatal(err)
 		}
 		ph2 := cose.ProtectedHeader{}
-		for k, v := range kbtMsg.Headers.Protected {
-			ph2[k] = v
-		}
+		maps.Copy(ph2, kbtMsg.Headers.Protected)
 		ph2[cose.HeaderLabelType] = sdcwt.MediaTypeSdCWT
 		kbtMsg.Headers.Protected = ph2
 		kbtMsg.Headers.RawProtected = nil
@@ -593,9 +591,7 @@ func TestSDCWTAdversarial(t *testing.T) {
 			t.Fatal(err)
 		}
 		ph := cose.ProtectedHeader{}
-		for k, v := range msg.Headers.Protected {
-			ph[k] = v
-		}
+		maps.Copy(ph, msg.Headers.Protected)
 		ph[int64(170)] = int64(-7)
 		msg.Headers.Protected = ph
 		msg.Headers.RawProtected = nil
@@ -708,8 +704,8 @@ func TestSDCWTAdversarial(t *testing.T) {
 			t.Fatal(err)
 		}
 		var reversedBytes [][]byte
-		for i := len(f.disclosures) - 1; i >= 0; i-- {
-			reversedBytes = append(reversedBytes, f.disclosures[i])
+		for _, v := range slices.Backward(f.disclosures) {
+			reversedBytes = append(reversedBytes, v)
 		}
 		presentation, err := f.holder.Present(context.Background(), shuffled, reversedBytes)
 		if err != nil {

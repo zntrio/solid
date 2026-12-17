@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 
 	"zntr.io/solid/sdk/sdtoken"
 	"zntr.io/solid/sdk/token"
@@ -106,13 +107,14 @@ func (i *issuer) Issue(ctx context.Context, claims map[string]any, opts ...Issue
 		return "", nil, fmt.Errorf("unable to sign sd-jwt claims: %w", err)
 	}
 
-	out := signed
+	var out strings.Builder
+	out.WriteString(signed)
 	for _, d := range disclosures {
-		out += "~" + d
+		out.WriteString("~" + d)
 	}
-	out += "~"
+	out.WriteString("~")
 
-	return out, disclosures, nil
+	return out.String(), disclosures, nil
 }
 
 // encodeWalkSites encodes one disclosure per walk site (children before

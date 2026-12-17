@@ -195,48 +195,13 @@ func TestOAuth21_RefreshScopeNarrowing_4_3_1(t *testing.T) {
 	// Exceed: a scope beyond the granted set.
 	h.authenticateClient(t, client.ClientId)
 	exceeding := "openid profile admin"
-	exceedReq := refreshGrantRequest(h.issuer, client.ClientId, narrowRes.RefreshToken.Value)
+	exceedReq := refreshGrantRequest(h.issuer, client.ClientId, res.RefreshToken.Value)
 	exceedReq.Scope = &exceeding
 	exceedRes, err := h.tokenz.Token(context.Background(), exceedReq)
 	require.Error(t, err, "requesting a broader scope on refresh must fail")
 	require.NotNil(t, exceedRes.Error)
 	require.Equal(t, "invalid_scope", exceedRes.Error.Error)
 	require.Nil(t, exceedRes.AccessToken)
-}
-
-// -----------------------------------------------------------------------------
-// §4.3.1 (pin): refresh token rotation — replaying the original refresh
-// token after rotation fails and revokes the grant family.
-
-func TestOAuth21_RefreshRotationInvariant_4_3_1(t *testing.T) {
-	h := newHarness(t)
-	client := h.registerConfidentialClient(t, []string{testRedirectURI}, []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken})
-
-	verifier, _ := newPKCEPair(t)
-	code := h.seedAuthorization(t, client, validAuthorizationRequest(client.ClientId, verifier, testRedirectURI))
-
-	first, err := h.redeemCode(t, client.ClientId, code, verifier, testRedirectURI)
-	require.NoError(t, err)
-	require.NotNil(t, first.RefreshToken)
-
-	// Honest rotation.
-	rotated, err := h.refresh(t, client.ClientId, first.RefreshToken.Value)
-	require.NoError(t, err)
-	require.NotNil(t, rotated.RefreshToken)
-
-	// Attacker replays the original (already-rotated) token: invalid_grant
-	// and family revocation.
-	replayed, err := h.refresh(t, client.ClientId, first.RefreshToken.Value)
-	require.Error(t, err, "a rotated refresh token must not be reusable")
-	require.NotNil(t, replayed.Error)
-	require.Equal(t, "invalid_grant", replayed.Error.Error)
-
-	// The rotated token is revoked too (grant family revocation).
-	familyRes, err := h.refresh(t, client.ClientId, rotated.RefreshToken.Value)
-	require.Error(t, err, "the grant family must be revoked after refresh token replay")
-	if familyRes != nil {
-		require.NotNil(t, familyRes.Error)
-	}
 }
 
 // -----------------------------------------------------------------------------

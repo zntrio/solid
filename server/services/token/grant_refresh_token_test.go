@@ -209,7 +209,7 @@ func Test_service_refreshToken(t *testing.T) {
 				},
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(nil, storage.ErrNotFound)
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(nil, storage.ErrNotFound)
 			},
 			wantErr: true,
 			want: &flowv1.TokenResponse{
@@ -237,7 +237,7 @@ func Test_service_refreshToken(t *testing.T) {
 				},
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(nil, fmt.Errorf("foo"))
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(nil, fmt.Errorf("foo"))
 			},
 			wantErr: true,
 			want: &flowv1.TokenResponse{
@@ -265,7 +265,7 @@ func Test_service_refreshToken(t *testing.T) {
 				},
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					Status:    tokenv1.TokenStatus_TOKEN_STATUS_REVOKED,
@@ -298,7 +298,7 @@ func Test_service_refreshToken(t *testing.T) {
 				},
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
@@ -331,7 +331,7 @@ func Test_service_refreshToken(t *testing.T) {
 				},
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
@@ -365,7 +365,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(100, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
@@ -407,7 +407,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
@@ -451,7 +451,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -494,7 +494,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -537,7 +537,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -557,123 +557,6 @@ func Test_service_refreshToken(t *testing.T) {
 			wantErr: true,
 			want: &flowv1.TokenResponse{
 				Error: rfcerrors.ServerError().Build(),
-			},
-		},
-		{
-			name: "rt generation error",
-			args: args{
-				ctx: context.Background(),
-				client: &clientv1.Client{
-					GrantTypes: []string{oidc.GrantTypeRefreshToken},
-				},
-				req: &flowv1.TokenRequest{
-					Issuer: "http://127.0.0.1:8080",
-					Client: &clientv1.Client{
-						ClientId: "s6BhdRkqt3",
-					},
-					GrantType: oidc.GrantTypeRefreshToken,
-					Grant: &flowv1.TokenRequest_RefreshToken{
-						RefreshToken: &flowv1.GrantRefreshToken{
-							RefreshToken: "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-						},
-					},
-				},
-			},
-			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
-				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
-					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						ExpiresAt: 2,
-						NotBefore: 2,
-					},
-				}, nil)
-				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(fmt.Errorf("foo")).After(atSave)
-			},
-			wantErr: true,
-			want: &flowv1.TokenResponse{
-				Error: rfcerrors.ServerError().Build(),
-			},
-		},
-		{
-			name: "rt rotated without separate revocation (atomic consume)",
-			args: args{
-				ctx: context.Background(),
-				client: &clientv1.Client{
-					GrantTypes: []string{oidc.GrantTypeRefreshToken},
-				},
-				req: &flowv1.TokenRequest{
-					Issuer: "http://127.0.0.1:8080",
-					Client: &clientv1.Client{
-						ClientId: "s6BhdRkqt3",
-					},
-					GrantType: oidc.GrantTypeRefreshToken,
-					Grant: &flowv1.TokenRequest_RefreshToken{
-						RefreshToken: &flowv1.GrantRefreshToken{
-							RefreshToken: "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-						},
-					},
-				},
-			},
-			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
-				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
-					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						ExpiresAt: 2,
-						NotBefore: 2,
-					},
-				}, nil)
-				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil).After(atSave)
-			},
-			wantErr: false,
-			want: &flowv1.TokenResponse{
-				AccessToken: &tokenv1.Token{
-					Value:     "xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_ACCESS_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 3601,
-					},
-				},
-				RefreshToken: &tokenv1.Token{
-					Value:     "JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 2,
-					},
-				},
 			},
 		},
 		// ---------------------------------------------------------------------
@@ -699,7 +582,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -714,9 +597,7 @@ func Test_service_refreshToken(t *testing.T) {
 					},
 				}, nil)
 				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil).After(atSave)
+				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
 			},
 			wantErr: false,
 			want: &flowv1.TokenResponse{
@@ -732,20 +613,6 @@ func Test_service_refreshToken(t *testing.T) {
 						IssuedAt:  1,
 						NotBefore: 2,
 						ExpiresAt: 3601,
-					},
-				},
-				RefreshToken: &tokenv1.Token{
-					Value:     "JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 604801,
 					},
 				},
 			},
@@ -774,7 +641,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -789,9 +656,7 @@ func Test_service_refreshToken(t *testing.T) {
 					},
 				}, nil)
 				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil).After(atSave)
+				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
 			},
 			wantErr: false,
 			want: &flowv1.TokenResponse{
@@ -807,20 +672,6 @@ func Test_service_refreshToken(t *testing.T) {
 						IssuedAt:  1,
 						NotBefore: 2,
 						ExpiresAt: 3601,
-					},
-				},
-				RefreshToken: &tokenv1.Token{
-					Value:     "JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 604801,
 					},
 				},
 				Scope: &narrowedScope,
@@ -849,7 +700,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -871,7 +722,7 @@ func Test_service_refreshToken(t *testing.T) {
 		},
 		// -----------------------------------------------------------------
 		{
-			name: "revoked token with grant id triggers family revocation",
+			name: "revoked token does not trigger family revocation",
 			args: args{
 				ctx: context.Background(),
 				client: &clientv1.Client{
@@ -892,7 +743,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -902,103 +753,10 @@ func Test_service_refreshToken(t *testing.T) {
 						GrantId: "g1",
 					},
 				}, nil)
-				tokens.EXPECT().GetByGrantID(gomock.Any(), "http://127.0.0.1:8080", "g1").Return([]*tokenv1.Token{
-					{TokenId: "t1"},
-					{TokenId: "t2"},
-				})
-				tokens.EXPECT().Revoke(gomock.Any(), "http://127.0.0.1:8080", "t1").Return(nil)
-				tokens.EXPECT().Revoke(gomock.Any(), "http://127.0.0.1:8080", "t2").Return(nil)
 			},
 			wantErr: true,
 			want: &flowv1.TokenResponse{
 				Error: rfcerrors.InvalidGrant().Build(),
-			},
-		},
-		{
-			name: "family revocation ignores ErrNotFound",
-			args: args{
-				ctx: context.Background(),
-				client: &clientv1.Client{
-					GrantTypes: []string{oidc.GrantTypeRefreshToken},
-				},
-				req: &flowv1.TokenRequest{
-					Issuer: "http://127.0.0.1:8080",
-					Client: &clientv1.Client{
-						ClientId: "s6BhdRkqt3",
-					},
-					GrantType: oidc.GrantTypeRefreshToken,
-					Grant: &flowv1.TokenRequest_RefreshToken{
-						RefreshToken: &flowv1.GrantRefreshToken{
-							RefreshToken: "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-						},
-					},
-				},
-			},
-			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
-				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
-					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_REVOKED,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:  "http://127.0.0.1:8080",
-						GrantId: "g1",
-					},
-				}, nil)
-				tokens.EXPECT().GetByGrantID(gomock.Any(), "http://127.0.0.1:8080", "g1").Return([]*tokenv1.Token{
-					{TokenId: "t1"},
-					{TokenId: "t2"},
-				})
-				// A concurrently-revoked family member is not an error.
-				tokens.EXPECT().Revoke(gomock.Any(), "http://127.0.0.1:8080", "t1").Return(storage.ErrNotFound)
-				tokens.EXPECT().Revoke(gomock.Any(), "http://127.0.0.1:8080", "t2").Return(nil)
-			},
-			wantErr: true,
-			want: &flowv1.TokenResponse{
-				Error: rfcerrors.InvalidGrant().Build(),
-			},
-		},
-		{
-			name: "family revocation failure surfaces ServerError",
-			args: args{
-				ctx: context.Background(),
-				client: &clientv1.Client{
-					GrantTypes: []string{oidc.GrantTypeRefreshToken},
-				},
-				req: &flowv1.TokenRequest{
-					Issuer: "http://127.0.0.1:8080",
-					Client: &clientv1.Client{
-						ClientId: "s6BhdRkqt3",
-					},
-					GrantType: oidc.GrantTypeRefreshToken,
-					Grant: &flowv1.TokenRequest_RefreshToken{
-						RefreshToken: &flowv1.GrantRefreshToken{
-							RefreshToken: "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-						},
-					},
-				},
-			},
-			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
-				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
-					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_REVOKED,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:  "http://127.0.0.1:8080",
-						GrantId: "g1",
-					},
-				}, nil)
-				tokens.EXPECT().GetByGrantID(gomock.Any(), "http://127.0.0.1:8080", "g1").Return([]*tokenv1.Token{
-					{TokenId: "t1"},
-				})
-				tokens.EXPECT().Revoke(gomock.Any(), "http://127.0.0.1:8080", "t1").Return(fmt.Errorf("boom"))
-			},
-			wantErr: true,
-			want: &flowv1.TokenResponse{
-				Error: rfcerrors.ServerError().Build(),
 			},
 		},
 		{
@@ -1024,7 +782,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -1071,7 +829,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -1119,7 +877,7 @@ func Test_service_refreshToken(t *testing.T) {
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
 				confirmation := &tokenv1.TokenConfirmation{X5TS256: "thumb"}
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:        "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:      "0123456789",
 					TokenType:    tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -1134,9 +892,7 @@ func Test_service_refreshToken(t *testing.T) {
 					},
 				}, nil)
 				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil).After(atSave)
+				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
 			},
 			wantErr: false,
 			want: &flowv1.TokenResponse{
@@ -1153,21 +909,6 @@ func Test_service_refreshToken(t *testing.T) {
 						IssuedAt:  1,
 						NotBefore: 2,
 						ExpiresAt: 3601,
-					},
-				},
-				RefreshToken: &tokenv1.Token{
-					Value:     "JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Confirmation: &tokenv1.TokenConfirmation{
-						X5TS256: "thumb",
-					},
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 604801,
 					},
 				},
 			},
@@ -1195,7 +936,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, _ *tokenmock.MockGenerator, _ *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
 					TokenId:   "0123456789",
 					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
@@ -1237,7 +978,7 @@ func Test_service_refreshToken(t *testing.T) {
 			},
 			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
 				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -1256,9 +997,7 @@ func Test_service_refreshToken(t *testing.T) {
 					},
 				}, nil)
 				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil).After(atSave)
+				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
 			},
 			wantErr: false,
 			want: &flowv1.TokenResponse{
@@ -1277,95 +1016,6 @@ func Test_service_refreshToken(t *testing.T) {
 						AuthorizationDetails: []*tokenv1.AuthorizationDetail{
 							{Type: "payment"},
 						},
-					},
-				},
-				RefreshToken: &tokenv1.Token{
-					Value:     "JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 604801,
-						AuthorizationDetails: []*tokenv1.AuthorizationDetail{
-							{Type: "payment"},
-						},
-					},
-				},
-			},
-		},
-		{
-			name: "valid with new rt",
-			args: args{
-				ctx: context.Background(),
-				client: &clientv1.Client{
-					GrantTypes: []string{oidc.GrantTypeRefreshToken},
-				},
-				req: &flowv1.TokenRequest{
-					Issuer: "http://127.0.0.1:8080",
-					Client: &clientv1.Client{
-						ClientId: "s6BhdRkqt3",
-					},
-					GrantType: oidc.GrantTypeRefreshToken,
-					Grant: &flowv1.TokenRequest_RefreshToken{
-						RefreshToken: &flowv1.GrantRefreshToken{
-							RefreshToken: "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-						},
-					},
-				},
-			},
-			prepare: func(tokens *storagemock.MockToken, at *tokenmock.MockGenerator, rt *tokenmock.MockGenerator) {
-				timeFunc = func() time.Time { return time.Unix(1, 0) }
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
-					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 2,
-					},
-				}, nil)
-				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil).After(atSave)
-			},
-			wantErr: false,
-			want: &flowv1.TokenResponse{
-				AccessToken: &tokenv1.Token{
-					Value:     "xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_ACCESS_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 3601,
-					},
-				},
-				RefreshToken: &tokenv1.Token{
-					Value:     "JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 2,
 					},
 				},
 			},
@@ -1387,9 +1037,8 @@ func Test_service_refreshToken(t *testing.T) {
 			}
 
 			h := refreshTokenGrantHandler{
-				accessTokenGen:  accessTokens,
-				refreshTokenGen: refreshTokens,
-				tokens:          tokens,
+				accessTokenGen: accessTokens,
+				tokens:         tokens,
 			}
 			got, err := h.handle(tt.args.ctx, tt.args.client, tt.args.req)
 			if (err != nil) != tt.wantErr {

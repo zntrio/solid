@@ -28,15 +28,13 @@ import (
 	clientv1 "zntr.io/solid/api/oidc/client/v1"
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/oidc"
-	"zntr.io/solid/server/storage/inmemory"
 )
 
-// TestAdversarial_ConcurrentRefreshRotationSingleWinner pins the atomic
-// ConsumeIfActive rotation (RFC 9700 section 4.14.2): the same refresh
-// token presented CONCURRENTLY redeems exactly once — the losers observe
-// the CONSUMED state and trigger grant-family revocation, so a racing
-// thief cannot keep a live descendant family.
-func TestAdversarial_ConcurrentRefreshRotationSingleWinner(t *testing.T) {
+// TestAdversarial_ConcurrentRefreshReusableAllSucceed pins the FAPI 2.0
+// section 5.3.2.1(9) reusable refresh token: the same token presented
+// CONCURRENTLY redeems every time — rotation is prohibited, so there is no
+// consume race and no replay-driven grant-family revocation.
+func TestAdversarial_ConcurrentRefreshReusableAllSucceed(t *testing.T) {
 	h := newHarness(t)
 	client := h.registerConfidentialClient(t, []string{testRedirectURI}, []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken})
 
@@ -46,33 +44,33 @@ func TestAdversarial_ConcurrentRefreshRotationSingleWinner(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res.RefreshToken)
 
-	// Fire N concurrent refreshes with the SAME token: exactly one must
-	// succeed (the atomic consume), every other must observe CONSUMED.
+	// Fire N concurrent refreshes with the SAME token: every racer must
+	// succeed (the token is reusable, not consumed by the first use), and
+	// no response may carry a rotated refresh token.
 	const racers = 8
 	var (
 		wg      sync.WaitGroup
 		mu      sync.Mutex
 		wins    int
-		replays int
+		rotated int
 	)
 	for range racers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			r, errR := h.tokenz.Token(context.Background(), refreshGrantRequest(h.issuer, client.ClientId, res.RefreshToken.Value))
 			mu.Lock()
 			defer mu.Unlock()
 			if errR == nil && r != nil && r.Error == nil {
 				wins++
-			} else if r != nil && r.Error != nil {
-				replays++
+				if r.RefreshToken != nil {
+					rotated++
+				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 
-	assert.Equal(t, 1, wins, "exactly one racer must win the rotation (atomic consume)")
-	assert.Equal(t, racers-1, replays, "every other racer must observe the consumed (replayed) token")
+	assert.Equal(t, racers, wins, "every concurrent refresh must succeed (reusable token)")
+	assert.Equal(t, 0, rotated, "the refresh response must not carry a rotated refresh token")
 }
 
 // TestAdversarial_ExchangeGrantFamilyRevocation pins the GrantId
@@ -112,67 +110,4 @@ func TestAdversarial_ExchangeGrantFamilyRevocation(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEqual(t, tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE, inRes.Token.Status,
 		"family revocation must reach the exchanged derivative")
-}
-
-// TestAdversarial_RefreshTokenStatusConsumed pins the new CONSUMED status
-// semantics directly at the storage layer: ConsumeIfActive is a single
-// compare-and-set, concurrent claims win exactly once, and a consumed
-// token keeps its pre-transition metadata (grant id) for the replay
-// cascade.
-func TestAdversarial_RefreshTokenStatusConsumed(t *testing.T) {
-	tokens := inmemory.Tokens([]byte("consumed-test-key"))
-
-	seed := &tokenv1.Token{
-		Value:     "rt-consume-value",
-		TokenId:   "rt-consume-id",
-		TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-		Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-		Metadata: &tokenv1.TokenMeta{
-			GrantId: "grant-1",
-			Scope:   "openid",
-		},
-	}
-	require.NoError(t, tokens.Create(context.Background(), "http://issuer.example", seed))
-
-	// First consume: wins, pre-transition state is ACTIVE.
-	first, err := tokens.ConsumeIfActive(context.Background(), "http://issuer.example", "rt-consume-value")
-	require.NoError(t, err)
-	require.Equal(t, tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE, first.Status)
-	require.Equal(t, "grant-1", first.Metadata.GrantId)
-
-	// Second consume (sequential replay): loses, pre-transition state is
-	// CONSUMED with intact metadata for the family cascade.
-	second, err := tokens.ConsumeIfActive(context.Background(), "http://issuer.example", "rt-consume-value")
-	require.NoError(t, err)
-	require.Equal(t, tokenv1.TokenStatus_TOKEN_STATUS_CONSUMED, second.Status)
-	require.Equal(t, "grant-1", second.Metadata.GrantId)
-
-	// Concurrent claims on a fresh token: exactly one winner.
-	seed2 := &tokenv1.Token{
-		Value:     "rt-race-value",
-		TokenId:   "rt-race-id",
-		TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-		Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-	}
-	require.NoError(t, tokens.Create(context.Background(), "http://issuer.example", seed2))
-
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		winners int
-	)
-	for range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			got, errR := tokens.ConsumeIfActive(context.Background(), "http://issuer.example", "rt-race-value")
-			if errR == nil && got.Status == tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE {
-				mu.Lock()
-				winners++
-				mu.Unlock()
-			}
-		}()
-	}
-	wg.Wait()
-	assert.Equal(t, 1, winners, "exactly one concurrent consumer must win")
 }

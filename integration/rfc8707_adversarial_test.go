@@ -194,7 +194,7 @@ func TestRFC8707_RefreshAudienceInvariant_2_2(t *testing.T) {
 		"the refreshed token must keep the grant-level audience")
 
 	// Refresh with the granted resource: subset of one, succeeds.
-	sameRes := refreshGrantRequest(h.issuer, client.ClientId, refreshed.RefreshToken.Value)
+	sameRes := refreshGrantRequest(h.issuer, client.ClientId, res.RefreshToken.Value)
 	sameRes.Resource = []string{"urn:example:backend-api"}
 	h.authenticateClient(t, client.ClientId)
 	sameOut, err := h.tokenz.Token(t.Context(), sameRes)
@@ -202,7 +202,7 @@ func TestRFC8707_RefreshAudienceInvariant_2_2(t *testing.T) {
 	require.Nil(t, sameOut.Error)
 
 	// Refresh with a different registered resource: invalid_target.
-	otherRes := refreshGrantRequest(h.issuer, client.ClientId, sameOut.RefreshToken.Value)
+	otherRes := refreshGrantRequest(h.issuer, client.ClientId, res.RefreshToken.Value)
 	otherRes.Resource = []string{"urn:example:cooperation-context"}
 	h.authenticateClient(t, client.ClientId)
 	otherOut, err := h.tokenz.Token(t.Context(), otherRes)

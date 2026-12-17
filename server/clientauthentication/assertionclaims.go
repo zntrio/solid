@@ -32,16 +32,18 @@ type assertionClaims interface {
 }
 
 // assertionClockSkew is the tolerance applied to assertion temporal
-// claims (draft-ietf-oauth-security-topics-update-03 section 2.1.2).
-const assertionClockSkew = 5 * time.Minute
+// claims (FAPI 2.0 section 5.3.2.1(13) hard-reject bound; also
+// draft-ietf-oauth-security-topics-update-03 section 2.1.2).
+const assertionClockSkew = 60 * time.Second
 
 // validateAssertionTemporal applies the temporal rules shared by the
 // JWT-profile client authentication mechanisms (RFC 7523 section 3,
 // draft-ietf-oauth-security-topics-update-03 section 2.1.2):
 //
-//   - iat must not be in the future (5-minute clock-skew tolerance);
+//   - iat must not be in the future beyond the clock-skew tolerance;
 //   - exp must not exceed iat by maxAssertionLifetime;
-//   - nbf, when present (> 0), must have elapsed;
+//   - nbf, when present (> 0), must not be in the future beyond the
+//     clock-skew tolerance;
 //   - exp must be in the future.
 //
 // The per-mechanism error-code assignment stays at the caller.
@@ -54,7 +56,7 @@ func validateAssertionTemporal(claims assertionClaims) error {
 	if claims.expiresAt() > claims.issuedAt()+uint64(maxAssertionLifetime.Seconds()) {
 		return errAssertionExpTooFar
 	}
-	if claims.notBefore() > 0 && claims.notBefore() > now {
+	if claims.notBefore() > 0 && claims.notBefore() > now+uint64(assertionClockSkew.Seconds()) {
 		return errAssertionNBFFuture
 	}
 	if claims.expiresAt() < now {
@@ -79,15 +81,14 @@ type errAssertion string
 func (e errAssertion) Error() string { return string(e) }
 
 // validateAudience checks the scalar aud claim of an assertion against the
-// authorization server issuer identifier and, when presented, the exact
-// receiving endpoint (draft-ietf-oauth-security-topics-update-03 section
-// 2.1.2.2: an assertion is accepted only for the endpoint it was sent to,
-// or for the issuer identifier).
-func validateAudience(aud, issuer, receivingEndpoint string) error {
-	if aud != issuer && (receivingEndpoint == "" || aud != receivingEndpoint) {
+// expected audience: the assertion is accepted only when aud equals it.
+// FAPI 2.0 default posture — the audience is the authorization server
+// issuer identifier; the receiving-endpoint alternative is not offered.
+func validateAudience(aud, audience string) error {
+	if aud != audience {
 		return errAssertionAudience
 	}
 	return nil
 }
 
-var errAssertionAudience = errAssertion("aud does not match issuer identifier nor receiving endpoint")
+var errAssertionAudience = errAssertion("aud does not match the expected audience")

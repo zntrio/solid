@@ -18,8 +18,10 @@
 package httpkit
 
 import (
+	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 
 	flowv1 "zntr.io/solid/api/oidc/flow/v1"
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
@@ -80,12 +82,28 @@ func PushedAuthorizationRequest(issuer string, authz services.Authorization, dpo
 		// Prepare client request decoder
 		clientRequestDecoder := clientRequestDecoder(client, issuer, requestObjectAlgorithms)
 
-		// Decode request
-		ar, err := clientRequestDecoder.Decode(ctx, requestRaw)
-		if err != nil {
-			log.Printf("unable to decode request: %q", err)
-			WithError(w, r, http.StatusBadRequest, rfcerrors.InvalidRequest().Build())
-			return
+		// Build the authorization request: the JAR `request` parameter is
+		// the signed-request-object path (RFC 9126 section 3 makes it a
+		// MAY); when absent, the request is carried as plain
+		// application/x-www-form-urlencoded parameters (RFC 9126
+		// section 2.1). Both paths flow through the same Register →
+		// validate chain, so a plain request is validated identically to
+		// a JAR one (FAPI 2.0 default posture: JAR is optional).
+		var ar *flowv1.AuthorizationRequest
+		if requestRaw != "" {
+			ar, err = clientRequestDecoder.Decode(ctx, requestRaw)
+			if err != nil {
+				log.Printf("unable to decode request: %q", err)
+				WithError(w, r, http.StatusBadRequest, rfcerrors.InvalidRequest().Build())
+				return
+			}
+		} else {
+			ar, err = authorizationRequestFromForm(r)
+			if err != nil {
+				log.Printf("unable to build request from form: %q", err)
+				WithError(w, r, http.StatusBadRequest, rfcerrors.InvalidRequest().Build())
+				return
+			}
 		}
 
 		// Enforce the application-type profile, when the client carries a
@@ -125,4 +143,53 @@ func PushedAuthorizationRequest(issuer string, authz services.Authorization, dpo
 			ExpiresIn:  res.ExpiresIn,
 		})
 	})
+}
+
+// authorizationRequestFromForm builds the authorization request from the
+// plain application/x-www-form-urlencoded parameters of a PAR request
+// (RFC 9126 section 2.1: without the JAR request parameter, the
+// authorization request parameters are carried as form fields). The
+// client authentication parameters (client_assertion,
+// client_assertion_type) are consumed by the client-auth middleware
+// upstream and are deliberately not copied into the request.
+func authorizationRequestFromForm(r *http.Request) (*flowv1.AuthorizationRequest, error) {
+	ar := &flowv1.AuthorizationRequest{
+		ResponseType:        r.PostFormValue("response_type"),
+		ClientId:            r.PostFormValue("client_id"),
+		RedirectUri:         r.PostFormValue("redirect_uri"),
+		Scope:               r.PostFormValue("scope"),
+		State:               r.PostFormValue("state"),
+		CodeChallenge:       r.PostFormValue("code_challenge"),
+		CodeChallengeMethod: r.PostFormValue("code_challenge_method"),
+		Nonce:               r.PostFormValue("nonce"),
+		Audience:            r.PostFormValue("audience"),
+		Resource:            r.PostForm["resource"],
+	}
+	if v := r.PostFormValue("response_mode"); v != "" {
+		ar.ResponseMode = &v
+	}
+	if v := r.PostFormValue("prompt"); v != "" {
+		ar.Prompt = &v
+	}
+	if v := r.PostFormValue("acr_values"); v != "" {
+		ar.AcrValues = &v
+	}
+	if v := r.PostFormValue("dpop_jkt"); v != "" {
+		ar.DpopJkt = &v
+	}
+	if v := r.PostFormValue("max_age"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("max_age must be a non-negative integer: %w", err)
+		}
+		ar.MaxAge = &n
+	}
+	if v := r.PostFormValue("authorization_details"); v != "" {
+		details, err := parseAuthorizationDetails(v)
+		if err != nil {
+			return nil, err
+		}
+		ar.AuthorizationDetails = details
+	}
+	return ar, nil
 }

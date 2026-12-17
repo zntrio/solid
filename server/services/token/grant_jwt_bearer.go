@@ -227,7 +227,7 @@ func narrowIDJAGAuthorization(req *flowv1.TokenRequest, claims *tokenv1.Identity
 		if claims.Scope != nil {
 			granted = types.StringArray(strings.Fields(*claims.Scope))
 		}
-		for _, sc := range strings.Fields(*req.Scope) {
+		for sc := range strings.FieldsSeq(*req.Scope) {
 			if !granted.Contains(sc) {
 				return fmt.Errorf("requested scope '%s' exceeds the ID-JAG grant", *req.Scope)
 			}

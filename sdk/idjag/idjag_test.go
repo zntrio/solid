@@ -24,6 +24,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -357,9 +358,7 @@ func TestVerifier(t *testing.T) {
 		}
 		for claim := range base {
 			claims := make(map[string]any, len(base))
-			for k, v := range base {
-				claims[k] = v
-			}
+			maps.Copy(claims, base)
 			delete(claims, claim)
 			if claim == "aud" || claim == "iss" {
 				// aud/iss removals are covered by dedicated subtests.

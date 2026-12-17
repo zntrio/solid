@@ -26,6 +26,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 
 	cbor "github.com/fxamacker/cbor/v2"
 	jwxjwk "github.com/lestrrat-go/jwx/v3/jwk"
@@ -163,10 +164,8 @@ var supportedSignAlgorithms = []cose.Algorithm{
 // EnforceAlgorithmAllowlist rejects any signing algorithm outside the
 // supported elliptic-curve / ML-DSA set.
 func EnforceAlgorithmAllowlist(alg cose.Algorithm) error {
-	for _, supported := range supportedSignAlgorithms {
-		if alg == supported {
-			return nil
-		}
+	if slices.Contains(supportedSignAlgorithms, alg) {
+		return nil
 	}
 	return fmt.Errorf("unsupported COSE algorithm %q", alg.String())
 }

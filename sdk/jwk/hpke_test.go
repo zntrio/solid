@@ -23,6 +23,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -357,13 +358,7 @@ func TestHPKEKeyFieldAccess(t *testing.T) {
 
 	keys := k.Keys()
 	for _, name := range []string{KeyTypeKey, AlgorithmKey, KeyIDKey, KeyUsageKey, akpPub, akpPriv} {
-		found := false
-		for _, got := range keys {
-			if got == name {
-				found = true
-				break
-			}
-		}
+		found := slices.Contains(keys, name)
 		if !found {
 			t.Errorf("Keys() = %v, missing %q", keys, name)
 		}

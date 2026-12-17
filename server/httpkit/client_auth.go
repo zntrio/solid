@@ -57,9 +57,8 @@ func attestationHeader(headers http.Header, name string) (string, bool) {
 func ClientAuthentication(clients storage.ClientReader, issuer string, supportedAlgorithms []string, spiffeBundles spiffe.BundleSource, dpopProofs storage.DPoP, profiles profile.Server) Adapter {
 	// Prepare the client authentication processors, shared with the other
 	// presentation layers (gRPC backend). The audience surface is the AS
-	// issuer identifier (draft-ietf-oauth-security-topics-update-03 section
-	// 2.1.2.1) plus the exact receiving endpoint, resolved per-request
-	// below (section 2.1.2.2).
+	// issuer identifier (FAPI 2.0 default posture — issuer-only audience;
+	// the receiving-endpoint alternative is not offered).
 	procs := clientauthentication.NewProcessorSet(clients, issuer, supportedAlgorithms, spiffeBundles, dpopProofs)
 	return func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -168,11 +167,7 @@ func ClientAuthentication(clients storage.ClientReader, issuer string, supported
 					req.ClientAttestationPop = new(attestationPop)
 				}
 
-				// Process authentication, carrying the receiving endpoint URI
-				// for endpoint-exact audience validation
-				// (draft-ietf-oauth-security-topics-update-03 section 2.1.2.2).
-				receivingEndpoint := issuer + r.URL.Path
-				req.Endpoint = &receivingEndpoint
+				// Process authentication.
 				resAuth, err := authenticator.Authenticate(ctx, req)
 				if err != nil {
 					log.Printf("unable to authenticate client: %q", err)

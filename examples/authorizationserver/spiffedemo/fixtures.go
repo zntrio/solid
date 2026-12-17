@@ -53,7 +53,7 @@ func JWTSVIDSigningKey() jwxjwk.Key {
 	// curve access is the only way to materialize a deterministic P-256 key.
 	x, y := elliptic.P256().ScalarBaseMult(d.Bytes()) //nolint:staticcheck // SA1019: deterministic demo fixture requires deriving the public point from the fixed scalar
 	priv := &ecdsa.PrivateKey{
-		Curve: elliptic.P256(), X: x, Y: y, //nolint:staticcheck // SA1019: demo fixture sets the raw coordinates deterministically
+		Curve: elliptic.P256(), X: x, Y: y,
 		D: d, //nolint:staticcheck // SA1019: demo fixture pins the private scalar
 	}
 	k, err := jwxjwk.Import(priv)

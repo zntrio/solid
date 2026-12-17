@@ -60,7 +60,7 @@ Each rule below is a design decision. The full record with evidence lives in [`d
 
 | Rule | Standard position | SolID position |
 |---|---|---|
-| `PAR + DPoP + JARM` | Optional extensions | Enforced for the `authorization_code` flow |
+| FAPI 2.0 Posture | By default | `PAR + DPoP` |
 | Response types | Four registered types | `code` only. No implicit, no hybrid |
 | PKCE | Public clients, `plain` allowed | All clients, S256 only, constant-time compare |
 | Client authentication | Secrets permitted | Asymmetric only: `private_key_jwt`, mTLS, attestation, SPIFFE |

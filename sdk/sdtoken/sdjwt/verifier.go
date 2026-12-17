@@ -251,12 +251,13 @@ func (v *verifier) checkKBIatFreshness(kbClaims map[string]any) error {
 // checkKBSDHash enforces sd_hash == SHA-256 over the presentation's
 // SD-JWT part (JWT~D~...~D~, including the trailing "~").
 func (v *verifier) checkKBSDHash(parsed SDJWT, kbClaims map[string]any) error {
-	expectedSDJWT := parsed.IssuerSignedJWT
+	var expectedSDJWT strings.Builder
+	expectedSDJWT.WriteString(parsed.IssuerSignedJWT)
 	for _, d := range parsed.Disclosures {
-		expectedSDJWT += "~" + d
+		expectedSDJWT.WriteString("~" + d)
 	}
-	expectedSDJWT += "~"
-	expectedHash := sdHashOf(expectedSDJWT)
+	expectedSDJWT.WriteString("~")
+	expectedHash := sdHashOf(expectedSDJWT.String())
 	got, has := kbClaims[ClaimSDHash]
 	if !has {
 		return fmt.Errorf("%w: kb-jwt carries no sd_hash claim", ErrInvalidKeyBinding)

@@ -61,7 +61,7 @@ func loopbackPortVaries(candidate, requested string) bool {
 	if candidateURL.Scheme != "http" || requestedURL.Scheme != "http" {
 		return false
 	}
-	if !isIPLoopbackHost(candidateURL) || !isIPLoopbackHost(requestedURL) {
+	if !IsIPLoopbackHost(candidateURL) || !IsIPLoopbackHost(requestedURL) {
 		return false
 	}
 
@@ -82,9 +82,9 @@ func loopbackPortVaries(candidate, requested string) bool {
 	return candidateURL.Port() != requestedURL.Port()
 }
 
-// isIPLoopbackHost reports whether the URL host is an IP loopback literal
+// IsIPLoopbackHost reports whether the URL host is an IP loopback literal
 // (IPv4 127.0.0.1 or IPv6 ::1).
-func isIPLoopbackHost(u *url.URL) bool {
+func IsIPLoopbackHost(u *url.URL) bool {
 	ip := net.ParseIP(u.Hostname())
 	return ip != nil && ip.IsLoopback()
 }

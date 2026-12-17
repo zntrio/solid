@@ -86,7 +86,8 @@ func newTLSCertPEM(t *testing.T, opts tlsCertOptions) string {
 	return string(pemEncodeCert(t, der))
 }
 
-func strPtr(s string) *string { return &s }
+//go:fix inline
+func strPtr(s string) *string { return new(s) }
 
 // runTLSClientAuth drives the TLSClientAuth processor with the given
 // request and mocked client registration.
@@ -171,7 +172,7 @@ func Test_tlsClientAuthentication_Authenticate_HappyPaths(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			certPEM := newTLSCertPEM(t, tc.certOpts)
 			req := &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
+				ClientId:      new("client"),
 				TlsClientCert: &certPEM,
 			}
 
@@ -205,7 +206,7 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "missing client certificate",
 			req: &clientv1.AuthenticateRequest{
-				ClientId: strPtr("client"),
+				ClientId: new("client"),
 			},
 			client:      &clientv1.Client{},
 			wantErrCode: "invalid_request",
@@ -213,7 +214,7 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "missing client_id",
 			req: &clientv1.AuthenticateRequest{
-				TlsClientCert: strPtr(newTLSCertPEM(t, validDN)),
+				TlsClientCert: new(newTLSCertPEM(t, validDN)),
 			},
 			client:      &clientv1.Client{},
 			wantErrCode: "invalid_client",
@@ -221,8 +222,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "malformed pem",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr("not a pem"),
+				ClientId:      new("client"),
+				TlsClientCert: new("not a pem"),
 			},
 			client:      &clientv1.Client{},
 			wantErrCode: "invalid_client",
@@ -230,8 +231,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "subject dn mismatch: attacker cert",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, attackerDN)),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, attackerDN)),
 			},
 			client: &clientv1.Client{
 				TokenEndpointAuthMethod: oidc.AuthMethodTLSClientAuth,
@@ -243,8 +244,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "dns san mismatch: attacker cert",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, attackerDNS)),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, attackerDNS)),
 			},
 			client: &clientv1.Client{
 				TokenEndpointAuthMethod: oidc.AuthMethodTLSClientAuth,
@@ -256,8 +257,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "uri san mismatch",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, tlsCertOptions{uris: []*url.URL{mustURL(t, "https://attacker.example.org")}})),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, tlsCertOptions{uris: []*url.URL{mustURL(t, "https://attacker.example.org")}})),
 			},
 			client: &clientv1.Client{
 				TokenEndpointAuthMethod: oidc.AuthMethodTLSClientAuth,
@@ -269,8 +270,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "ip san mismatch",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, tlsCertOptions{ips: []net.IP{net.ParseIP("2001:db8::dead")}})),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, tlsCertOptions{ips: []net.IP{net.ParseIP("2001:db8::dead")}})),
 			},
 			client: &clientv1.Client{
 				TokenEndpointAuthMethod: oidc.AuthMethodTLSClientAuth,
@@ -282,8 +283,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "email san mismatch",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, tlsCertOptions{emailAddresses: []string{"attacker@example.org"}})),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, tlsCertOptions{emailAddresses: []string{"attacker@example.org"}})),
 			},
 			client: &clientv1.Client{
 				TokenEndpointAuthMethod: oidc.AuthMethodTLSClientAuth,
@@ -295,8 +296,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "expired certificate",
 			req: &clientv1.AuthenticateRequest{
-				ClientId: strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, tlsCertOptions{
+				ClientId: new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, tlsCertOptions{
 					subject:   pkix.Name{CommonName: "client.example.org"},
 					notBefore: time.Now().Add(-2 * time.Hour),
 					notAfter:  time.Now().Add(-time.Hour),
@@ -308,8 +309,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "not yet valid certificate",
 			req: &clientv1.AuthenticateRequest{
-				ClientId: strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, tlsCertOptions{
+				ClientId: new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, tlsCertOptions{
 					subject:   pkix.Name{CommonName: "client.example.org"},
 					notBefore: time.Now().Add(time.Hour),
 					notAfter:  time.Now().Add(2 * time.Hour),
@@ -321,8 +322,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "unregistered auth method",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, validDN)),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, validDN)),
 			},
 			client: &clientv1.Client{
 				ClientId:                "client",
@@ -335,8 +336,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "zero subject bindings registered",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, validDN)),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, validDN)),
 			},
 			client: &clientv1.Client{
 				ClientId:                "client",
@@ -348,8 +349,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "ambiguous subject bindings registered",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, validDN)),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, validDN)),
 			},
 			client: &clientv1.Client{
 				ClientId:                "client",
@@ -363,8 +364,8 @@ func Test_tlsClientAuthentication_Authenticate_Failures(t *testing.T) {
 		{
 			name: "client not found",
 			req: &clientv1.AuthenticateRequest{
-				ClientId:      strPtr("client"),
-				TlsClientCert: strPtr(newTLSCertPEM(t, validDN)),
+				ClientId:      new("client"),
+				TlsClientCert: new(newTLSCertPEM(t, validDN)),
 			},
 			client:      nil,
 			wantErrCode: "invalid_client",
@@ -423,7 +424,7 @@ func Test_tlsClientAuthentication_RegisteredSubjectDNUsesRFC4514Form(t *testing.
 		TlsClientAuthSubjectDn:  fmt.Sprintf("CN=%s,O=%s,C=%s", subject.CommonName, subject.Organization[0], subject.Country[0]),
 	}
 	req := &clientv1.AuthenticateRequest{
-		ClientId:      strPtr("client"),
+		ClientId:      new("client"),
 		TlsClientCert: &certPEM,
 	}
 

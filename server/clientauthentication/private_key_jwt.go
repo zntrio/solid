@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -99,12 +100,7 @@ func (a audClaim) MarshalJSON() ([]byte, error) {
 }
 
 func (a audClaim) Contains(expected string) bool {
-	for _, v := range a {
-		if v == expected {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(a, expected)
 }
 
 // maxAssertionLifetime is the maximum allowed duration between iat and exp of
@@ -181,18 +177,17 @@ func (p *privateKeyJWTAuthentication) Authenticate(ctx context.Context, req *cli
 		res.Error = rfcerrors.InvalidRequest().Build()
 		return res, fmt.Errorf("iss and sub must be identic")
 	}
-	// draft-ietf-oauth-security-topics-update-03 section 2.1.2: the aud
-	// claim MUST carry exactly one value (an array containing the expected
-	// audience alongside attacker-controlled ones is rejected), and that
-	// value MUST be the AS issuer identifier (section 2.1.2.1) or the exact
-	// endpoint that received the assertion (section 2.1.2.2).
+	// The aud claim MUST carry exactly one value (an array containing the
+	// expected audience alongside attacker-controlled ones is rejected),
+	// and that value MUST be the AS issuer identifier (FAPI 2.0 default
+	// posture — the receiving-endpoint alternative is not offered).
 	if len(claims.Audience) != 1 {
 		res.Error = rfcerrors.InvalidRequest().Build()
 		return res, fmt.Errorf("aud must contain exactly one value")
 	}
-	if errAud := validateAudience(claims.Audience[0], p.issuer, req.GetEndpoint()); errAud != nil {
+	if errAud := validateAudience(claims.Audience[0], p.issuer); errAud != nil {
 		res.Error = rfcerrors.InvalidRequest().Build()
-		return res, fmt.Errorf("aud %q does not match issuer identifier %q nor receiving endpoint %q", claims.Audience[0], p.issuer, req.GetEndpoint())
+		return res, fmt.Errorf("aud %q does not match issuer identifier %q", claims.Audience[0], p.issuer)
 	}
 	if errTmp := validateAssertionTemporal(&privateKeyJWTTemporal{claims: claims}); errTmp != nil {
 		res.Error = rfcerrors.InvalidRequest().Build()

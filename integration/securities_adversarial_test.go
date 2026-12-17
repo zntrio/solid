@@ -42,21 +42,21 @@ import (
 // -----------------------------------------------------------------------------
 // Section 2.1 — Audience injection in signature-based client authentication
 
-// TestOAuthSecTopics_AudInjectionCrossEndpointReplay_2_1 asserts an assertion
-// minted with aud bound to one endpoint cannot be replayed at another
-// endpoint of the same AS: with endpoint-exact audience acceptance
-// (draft-ietf-oauth-security-topics-update-03 section 2.1.2.2), the captured
-// PAR-endpoint assertion is refused at the token endpoint. Positive control:
-// the same assertion shape with aud equal to the receiving endpoint is
-// accepted.
-func TestOAuthSecTopics_AudInjectionCrossEndpointReplay_2_1(t *testing.T) {
+// TestOAuthSecTopics_AudInjectionEndpointAudienceRejected_2_1 asserts the
+// FAPI 2.0 issuer-only audience posture: an assertion whose aud is an
+// endpoint value (not the AS issuer identifier) is rejected at every
+// endpoint — including the endpoint it appears to be minted for. The
+// cross-endpoint replay attack surface (draft-ietf-oauth-security-topics-
+// update-03 section 2.1.2.2 endpoint-exact acceptance) is gone:
+// endpoint-bound assertions are never accepted.
+func TestOAuthSecTopics_AudInjectionEndpointAudienceRejected_2_1(t *testing.T) {
 	h := newHarness(t)
 	client := h.registerConfidentialClient(t, []string{testRedirectURI}, nil)
 
 	now := uint64(time.Now().Unix())
 
-	// Attacker model A3/A5: captures an assertion whose aud is the PAR
-	// endpoint value and replays it at the token endpoint.
+	// Attacker model A3/A5: an assertion whose aud is the PAR endpoint
+	// value, replayed at the token endpoint.
 	parAudienceAssertion := generateClientAssertion(t, &privateJWTClaims{
 		JTI:       "aud-cross-endpoint-replay",
 		Subject:   client.ClientId,
@@ -68,14 +68,15 @@ func TestOAuthSecTopics_AudInjectionCrossEndpointReplay_2_1(t *testing.T) {
 	})
 
 	res, err := h.authenticate(t, testTokenEndpoint, parAudienceAssertion)
-	require.Error(t, err, "an assertion minted for the PAR endpoint must not authenticate at the token endpoint")
+	require.Error(t, err, "a PAR-endpoint-audience assertion must not authenticate at the token endpoint")
 	if res != nil {
-		require.Nil(t, res.Client, "no client may be resolved from a cross-endpoint replayed assertion")
+		require.Nil(t, res.Client, "no client may be resolved from an endpoint-audience assertion")
 	}
 
-	// Positive control: identical claims, aud = the actual receiving endpoint.
+	// An assertion whose aud is the token endpoint itself is rejected too:
+	// endpoint audiences are never accepted under the issuer-only posture.
 	tokenAudienceAssertion := generateClientAssertion(t, &privateJWTClaims{
-		JTI:       "aud-cross-endpoint-replay-ok",
+		JTI:       "aud-token-endpoint-audience",
 		Subject:   client.ClientId,
 		Issuer:    client.ClientId,
 		Audience:  testTokenEndpoint,
@@ -84,10 +85,11 @@ func TestOAuthSecTopics_AudInjectionCrossEndpointReplay_2_1(t *testing.T) {
 		NotBefore: now,
 	})
 
-	resOK, errOK := h.authenticate(t, testTokenEndpoint, tokenAudienceAssertion)
-	require.NoError(t, errOK, "an assertion whose aud equals the receiving endpoint must authenticate")
-	require.NotNil(t, resOK.Client)
-	require.Equal(t, client.ClientId, resOK.Client.ClientId)
+	resTok, errTok := h.authenticate(t, testTokenEndpoint, tokenAudienceAssertion)
+	require.Error(t, errTok, "a token-endpoint-audience assertion must be rejected (issuer-only audience)")
+	if resTok != nil {
+		require.Nil(t, resTok.Client, "no client may be resolved from an endpoint-audience assertion")
+	}
 }
 
 // TestOAuthSecTopics_AudInjectionTokenEndpointClaim_2_1 asserts the core

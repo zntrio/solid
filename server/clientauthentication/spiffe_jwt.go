@@ -41,8 +41,8 @@ import (
 // (draft-ietf-oauth-spiffe-client-auth-02, section 3.1). The signing keys of
 // the SVID's trust domain come exclusively from the BundleSource — never from
 // issuer-claim discovery (draft section 8.1) — and the expectedAudience value
-// MUST be the authorization server's own token endpoint identity: the aud
-// claim MUST contain it as its sole value.
+// MUST be the authorization server's issuer identifier: the aud claim MUST
+// contain it as its sole value (draft section 3.1, rule 3).
 func SPIFFEJWT(clients storage.ClientReader, bundles spiffe.BundleSource, proofs storage.DPoP, expectedAudience string, supportedAlgorithms []string) AuthenticationProcessor {
 	return &spiffeJWTAuthentication{
 		clients:             clients,
@@ -145,17 +145,14 @@ func (p *spiffeJWTAuthentication) Authenticate(ctx context.Context, req *clientv
 	}
 
 	// Audience (draft section 3.1, rule 3): the aud claim MUST contain only
-	// the authorization server issuer identifier as its sole value — or,
-	// following the draft-ietf-oauth-security-topics-update-03 section
-	// 2.1.2.2 posture of the sibling authenticators, the exact receiving
-	// endpoint carried by the request.
+	// the authorization server issuer identifier as its sole value.
 	if len(claims.Audience) != 1 {
 		res.Error = rfcerrors.InvalidRequest().Build()
 		return res, fmt.Errorf("aud must contain exactly one value")
 	}
-	if errAud := validateAudience(claims.Audience[0], p.expectedAudience, req.GetEndpoint()); errAud != nil {
+	if errAud := validateAudience(claims.Audience[0], p.expectedAudience); errAud != nil {
 		res.Error = rfcerrors.InvalidRequest().Build()
-		return res, fmt.Errorf("aud %q does not match issuer identifier %q nor receiving endpoint %q", claims.Audience[0], p.expectedAudience, req.GetEndpoint())
+		return res, fmt.Errorf("aud %q does not match the expected audience %q", claims.Audience[0], p.expectedAudience)
 	}
 
 	// Trust domain resolution (draft section 3.1, rule 4): the SVID's sub

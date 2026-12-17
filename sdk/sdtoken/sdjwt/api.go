@@ -23,6 +23,7 @@ package sdjwt
 
 import (
 	"context"
+	"strings"
 )
 
 const (
@@ -136,14 +137,15 @@ func Parse(raw string) (SDJWT, error) {
 // RFC 9901 section 4 trailing-tilde rules: a trailing "~" with no
 // KB-JWT, none with one.
 func (s SDJWT) Serialize() string {
-	out := s.IssuerSignedJWT
+	var out strings.Builder
+	out.WriteString(s.IssuerSignedJWT)
 	for _, d := range s.Disclosures {
-		out += "~" + d
+		out.WriteString("~" + d)
 	}
 	if s.KeyBindingJWT == "" {
-		return out + "~"
+		return out.String() + "~"
 	}
-	return out + "~" + s.KeyBindingJWT
+	return out.String() + "~" + s.KeyBindingJWT
 }
 
 // splitTilde splits on "~" like strings.Split but tolerates an empty

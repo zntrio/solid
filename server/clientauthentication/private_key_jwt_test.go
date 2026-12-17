@@ -613,12 +613,11 @@ func Test_privateKeyJWTAuthentication_Authenticate(t *testing.T) {
 			},
 		},
 		{
-			name: "valid: aud equals receiving endpoint",
+			name: "invalid JWT: token endpoint audience rejected (FAPI 2.0 issuer-only aud)",
 			args: args{
 				ctx: context.Background(),
 				req: &clientv1.AuthenticateRequest{
 					ClientAssertionType: new(oidc.AssertionTypeJWTBearer),
-					Endpoint:            new("http://localhost:8080/token"),
 					ClientAssertion: new(generateAssertion(t, &privateJWTClaims{
 						JTI:      "123456789",
 						Subject:  "38174623762",
@@ -629,27 +628,17 @@ func Test_privateKeyJWTAuthentication_Authenticate(t *testing.T) {
 					})),
 				},
 			},
-			prepare: func(clients *storagemock.MockClientReader) {
-				clients.EXPECT().Get(gomock.Any(), "38174623762").Return(&clientv1.Client{
-					Jwks:                    clientJWKSWithSIG,
-					TokenEndpointAuthMethod: oidc.AuthMethodPrivateKeyJWT,
-				}, nil)
-			},
-			wantErr: false,
+			wantErr: true,
 			want: &clientv1.AuthenticateResponse{
-				Client: &clientv1.Client{
-					Jwks:                    clientJWKSWithSIG,
-					TokenEndpointAuthMethod: oidc.AuthMethodPrivateKeyJWT,
-				},
+				Error: rfcerrors.InvalidRequest().Build(),
 			},
 		},
 		{
-			name: "invalid JWT: aud is a different endpoint than the receiving one (cross-endpoint replay)",
+			name: "invalid JWT: PAR endpoint audience rejected (FAPI 2.0 issuer-only aud)",
 			args: args{
 				ctx: context.Background(),
 				req: &clientv1.AuthenticateRequest{
 					ClientAssertionType: new(oidc.AssertionTypeJWTBearer),
-					Endpoint:            new("http://localhost:8080/token"),
 					ClientAssertion: new(generateAssertion(t, &privateJWTClaims{
 						JTI:      "123456789",
 						Subject:  "38174623762",
@@ -671,7 +660,6 @@ func Test_privateKeyJWTAuthentication_Authenticate(t *testing.T) {
 				ctx: context.Background(),
 				req: &clientv1.AuthenticateRequest{
 					ClientAssertionType: new(oidc.AssertionTypeJWTBearer),
-					Endpoint:            new("http://localhost:8080/token"),
 					ClientAssertion: new(generateAssertion(t, &privateJWTClaims{
 						JTI:      "123456789",
 						Subject:  "38174623762",

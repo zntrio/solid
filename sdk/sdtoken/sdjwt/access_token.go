@@ -227,12 +227,13 @@ func (a *holderAdapter) KeyBind(ctx context.Context, tokenString string, selecte
 		}
 		seen[d] = struct{}{}
 	}
-	presentation := tokenString
+	var presentation strings.Builder
+	presentation.WriteString(tokenString)
 	for _, d := range selected {
-		presentation += "~" + d
+		presentation.WriteString("~" + d)
 	}
-	presentation += "~"
-	sdkbt, err := a.inner.KeyBind(ctx, presentation, nonce, audience, issuedAt)
+	presentation.WriteString("~")
+	sdkbt, err := a.inner.KeyBind(ctx, presentation.String(), nonce, audience, issuedAt)
 	if err != nil {
 		return "", err
 	}
@@ -285,14 +286,15 @@ func (a *verifierAdapter) Verify(ctx context.Context, tokenString string, disclo
 	// Assemble the RFC 9901 compact form: JWT~D1~...~Dn~ then the
 	// KB-JWT, or the bare trailing "~" with no binding (section 5.1:
 	// holds with zero Disclosures too).
-	presentation := tokenString
+	var presentation strings.Builder
+	presentation.WriteString(tokenString)
 	for _, d := range disclosures {
-		presentation += "~" + d
+		presentation.WriteString("~" + d)
 	}
 	if keyBinding != "" {
-		presentation += "~" + keyBinding
+		presentation.WriteString("~" + keyBinding)
 	} else {
-		presentation += "~"
+		presentation.WriteString("~")
 	}
 
 	// Verifier options: exact profile typ (draft-forten section 3 keeps
@@ -326,7 +328,7 @@ func (a *verifierAdapter) Verify(ctx context.Context, tokenString string, disclo
 	}
 
 	inner := NewVerifier(jwt.DefaultVerifier(a.keys, jwt.SupportedSignAlgorithms()), verifyOpts...)
-	processedClaims, err := inner.Verify(ctx, presentation)
+	processedClaims, err := inner.Verify(ctx, presentation.String())
 	if err != nil {
 		return nil, err
 	}

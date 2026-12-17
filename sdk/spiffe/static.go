@@ -20,6 +20,7 @@ package spiffe
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"zntr.io/solid/sdk/jwk"
 )
@@ -36,9 +37,7 @@ type staticBundleSource struct {
 // copied so later mutation by the caller has no effect.
 func NewStaticBundleSource(bundles map[string]jwk.Set) BundleSource {
 	copied := make(map[string]jwk.Set, len(bundles))
-	for td, set := range bundles {
-		copied[td] = set
-	}
+	maps.Copy(copied, bundles)
 	return &staticBundleSource{bundles: copied}
 }
 

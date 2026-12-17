@@ -119,3 +119,8 @@ files (`.pb.go`, mocks) are excluded from lint.
 4. Add/adjust tests next to the implementation (unit tests in the same package;
   see existing `*_test.go`).
 5. Produce adversarial tests in `integration/`.
+
+## Important
+
+* `examples/` must remain executable and run without issues. Ensure that before 
+  producing a PR.

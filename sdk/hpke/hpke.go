@@ -34,6 +34,7 @@ import (
 	"crypto/ecdh"
 	"crypto/hpke"
 	"fmt"
+	"slices"
 	"sort"
 
 	jwxjwk "github.com/lestrrat-go/jwx/v3/jwk"
@@ -286,7 +287,7 @@ func SupportedCOSEAlgorithms() []int64 {
 	for alg := range suitesByCOSE {
 		algs = append(algs, alg)
 	}
-	sort.Slice(algs, func(i, j int) bool { return algs[i] < algs[j] })
+	slices.Sort(algs)
 	return algs
 }
 

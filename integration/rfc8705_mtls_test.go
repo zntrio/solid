@@ -431,8 +431,9 @@ func TestRFC8705_RefreshTokenCertificateBinding(t *testing.T) {
 	require.NotNil(t, minted.RefreshToken.Confirmation)
 	require.Equal(t, thumbprint, minted.RefreshToken.Confirmation.X5TS256)
 
-	// Refresh with the matching thumbprint: succeeds and the rotated RT
-	// carries the same binding.
+	// Refresh with the matching thumbprint: succeeds. The refresh token is
+	// reusable (FAPI 2.0 section 5.3.2.1(9)): the response carries the
+	// access token only, no rotated refresh token.
 	refreshReq := func(x5t string) *flowv1.TokenRequest {
 		r := refreshGrantRequest(h.issuer, client.ClientId, minted.RefreshToken.Value)
 		if x5t != "" {
@@ -440,11 +441,10 @@ func TestRFC8705_RefreshTokenCertificateBinding(t *testing.T) {
 		}
 		return r
 	}
-	rotated, err := h.tokenz.Token(context.Background(), refreshReq(thumbprint))
+	refreshed, err := h.tokenz.Token(context.Background(), refreshReq(thumbprint))
 	require.NoError(t, err, "refresh with the matching certificate must succeed")
-	require.NotNil(t, rotated.RefreshToken)
-	require.NotNil(t, rotated.RefreshToken.Confirmation)
-	assert.Equal(t, thumbprint, rotated.RefreshToken.Confirmation.X5TS256, "rotated RT must inherit the certificate binding")
+	require.NotNil(t, refreshed.AccessToken)
+	require.Nil(t, refreshed.RefreshToken, "the refresh response must not carry a refresh token")
 
 	// A5 replay with a mismatched thumbprint (attacker certificate): must
 	// fail closed with invalid_grant.

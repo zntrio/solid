@@ -118,11 +118,11 @@ func TestAdversarial_IntrospectionRevocationHTTPPosture(t *testing.T) {
 	assert.Equal(t, http.StatusMethodNotAllowed, resp3.StatusCode)
 }
 
-// TestAdversarial_ConcurrentRotationSingleSurvivor pins the RFC 9700
-// section 4.14.2 rotation invariant at the harness level: a refresh token
-// redeemed twice sequentially yields exactly one active descendant family
-// (the replay of a rotated token cascades family revocation).
-func TestAdversarial_ConcurrentRotationSingleSurvivor(t *testing.T) {
+// TestAdversarial_RefreshTokenReusableSequential pins the FAPI 2.0
+// section 5.3.2.1(9) reusable refresh token at the harness level: a
+// refresh token redeemed twice sequentially succeeds both times (rotation
+// is prohibited), and neither response carries a refresh token.
+func TestAdversarial_RefreshTokenReusableSequential(t *testing.T) {
 	h := newHarness(t)
 	client := h.registerConfidentialClient(t, []string{testRedirectURI}, []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken})
 
@@ -132,19 +132,15 @@ func TestAdversarial_ConcurrentRotationSingleSurvivor(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res.RefreshToken)
 
-	// First refresh succeeds and rotates.
+	// First refresh succeeds and mints no refresh token.
 	first, err := h.refresh(t, client.ClientId, res.RefreshToken.Value)
 	require.NoError(t, err, "first refresh must succeed")
-	require.NotNil(t, first.RefreshToken)
+	require.Nil(t, first.RefreshToken, "the refresh response must not carry a refresh token")
+	require.NotNil(t, first.AccessToken)
 
-	// Replay of the now-rotated token: the family is revoked.
+	// The same token is reusable: a second refresh succeeds again.
 	second, err := h.refresh(t, client.ClientId, res.RefreshToken.Value)
-	require.Error(t, err, "replay of the rotated refresh token must fail")
-	require.NotNil(t, second.Error)
-	require.Equal(t, "invalid_grant", second.Error.Error)
-
-	// The descendant family was revoked by the replay detection.
-	third, err := h.refresh(t, client.ClientId, first.RefreshToken.Value)
-	require.Error(t, err, "family revocation must reach the descendant refresh token")
-	require.NotNil(t, third.Error)
+	require.NoError(t, err, "the refresh token must be reusable")
+	require.Nil(t, second.RefreshToken, "the refresh response must not carry a refresh token")
+	require.NotNil(t, second.AccessToken)
 }

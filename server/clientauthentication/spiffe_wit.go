@@ -43,8 +43,8 @@ import (
 // (draft-ietf-oauth-spiffe-client-auth-02, section 3.3). The WIT signature
 // is verified with the wit-svid keys of the issuing trust domain's bundle;
 // the PoP JWT proves possession of the key bound in the WIT cnf claim.
-// The expectedAudience value MUST be the authorization server's own token
-// endpoint identity.
+// The expectedAudience value MUST be the authorization server's issuer
+// identifier.
 func SPIFFEWIT(clients storage.ClientReader, bundles spiffe.BundleSource, proofs storage.DPoP, expectedAudience string, supportedAlgorithms []string) AuthenticationProcessor {
 	return &spiffeWITAuthentication{
 		clients:             clients,
@@ -228,9 +228,9 @@ func (p *spiffeWITAuthentication) Authenticate(ctx context.Context, req *clientv
 	}
 
 	// PoP audience and temporal validation.
-	if popClaims.Audience != p.expectedAudience && (req.GetEndpoint() == "" || popClaims.Audience != req.GetEndpoint()) {
+	if popClaims.Audience != p.expectedAudience {
 		res.Error = rfcerrors.InvalidRequest().Build()
-		return res, fmt.Errorf("pop aud %q does not match issuer identifier %q nor receiving endpoint %q", popClaims.Audience, p.expectedAudience, req.GetEndpoint())
+		return res, fmt.Errorf("pop aud %q does not match the expected audience %q", popClaims.Audience, p.expectedAudience)
 	}
 	if popClaims.Expires < uint64(time.Now().Unix()) { //nolint:gosec // unix time is non-negative
 		res.Error = rfcerrors.InvalidRequest().Build()

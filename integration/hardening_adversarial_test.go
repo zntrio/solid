@@ -46,9 +46,7 @@ func TestAdversarial_ConcurrentProofBurn(t *testing.T) {
 		successes int
 	)
 	for range 32 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			ok, err := proofs.RegisterIfAbsent(context.Background(), key)
 			assert.NoError(t, err)
 			if ok {
@@ -56,7 +54,7 @@ func TestAdversarial_ConcurrentProofBurn(t *testing.T) {
 				successes++
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

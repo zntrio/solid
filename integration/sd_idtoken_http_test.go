@@ -176,8 +176,8 @@ func (h *sdidtHarness) seedAuthorizationPairwise(t *testing.T, client *clientv1.
 	}
 
 	// Real /authorize handler: security headers + Basic login + JARM
-	// (the strict profile requires a JWT response mode — the registered
-	// request carries response_mode=jwt).
+	// (the registered request carries response_mode=jwt; JARM is
+	// optional under the FAPI 2.0 default posture).
 	jarmEncoder := jarm.Encoder(jwt.JARMSigner("ES256", func(context.Context) (jwk.Key, error) {
 		return h.signingKey, nil
 	}))

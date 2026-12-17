@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -74,9 +75,7 @@ type endpointBundleSource struct {
 // failed refresh the last known good bundle is still served.
 func NewBundleEndpointSource(endpoints map[string]string, fetcher BundleFetcher, refreshInterval time.Duration) BundleSource {
 	copied := make(map[string]string, len(endpoints))
-	for td, ep := range endpoints {
-		copied[td] = ep
-	}
+	maps.Copy(copied, endpoints)
 	if refreshInterval <= 0 {
 		refreshInterval = time.Hour
 	}

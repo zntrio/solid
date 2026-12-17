@@ -25,6 +25,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 
 	cbor "github.com/fxamacker/cbor/v2"
 	jwxjwk "github.com/lestrrat-go/jwx/v3/jwk"
@@ -114,13 +115,7 @@ func (v *defaultVerifier) Claims(ctx context.Context, raw string, claims any) er
 	}
 
 	// Enforce the algorithm allowlist
-	supported := false
-	for _, candidate := range v.supportedAlgorithms {
-		if alg == candidate {
-			supported = true
-			break
-		}
-	}
+	supported := slices.Contains(v.supportedAlgorithms, alg)
 	if !supported {
 		return fmt.Errorf("token signed with unsupported algorithm %q", alg.String())
 	}

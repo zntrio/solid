@@ -107,14 +107,6 @@ type TokenReader interface {
 type TokenWriter interface {
 	Create(ctx context.Context, issuer string, t *tokenv1.Token) error
 	Revoke(ctx context.Context, issuer, id string) error
-	// ConsumeIfActive atomically transitions the refresh token addressed
-	// by value from ACTIVE to CONSUMED and returns the pre-transition
-	// state. It MUST be a single compare-and-set with no interleaving
-	// window (RFC 9700 section 4.14.2 rotation serialization): of two
-	// concurrent refresh requests presenting the same token exactly one
-	// wins — the loser receives the post-transition (CONSUMED) state and
-	// reports a replay.
-	ConsumeIfActive(ctx context.Context, issuer, value string) (*tokenv1.Token, error)
 }
 
 //go:generate mockgen -destination mock/token.gen.go -package mock zntr.io/solid/server/storage Token

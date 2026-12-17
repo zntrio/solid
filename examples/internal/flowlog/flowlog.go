@@ -142,7 +142,7 @@ func redactHeaderValue(name, value string) string {
 func printRequestBody(req *http.Request, body []byte) {
 	ct := req.Header.Get("Content-Type")
 	if strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
-		for _, pair := range strings.Split(string(body), "&") {
+		for pair := range strings.SplitSeq(string(body), "&") {
 			k, v, _ := strings.Cut(pair, "=")
 			if isSecretParam(k) && len(v) > 48 {
 				fmt.Printf("  %q=%q…(+%d bytes)\n", k, v[:48], len(v)-48)

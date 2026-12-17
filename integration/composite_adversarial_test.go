@@ -28,6 +28,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 
@@ -168,9 +169,7 @@ func TestComposite_Adversarial_MalformedJWK(t *testing.T) {
 
 	withMember := func(mutate func(m map[string]any)) []byte {
 		m := map[string]any{}
-		for k, v := range base {
-			m[k] = v
-		}
+		maps.Copy(m, base)
 		mutate(m)
 		data, err := json.Marshal(m)
 		require.NoError(t, err)

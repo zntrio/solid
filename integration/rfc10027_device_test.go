@@ -101,7 +101,7 @@ func TestRFC10027_UserCodeBruteForceThrottled(t *testing.T) {
 
 	// Attacker burns the attempt budget with wrong codes (5 per subject
 	// per window, server/services/device maxUserCodeAttempts).
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		res, err := h.devicez.Validate(context.Background(), &flowv1.DeviceCodeValidationRequest{
 			Issuer:   h.issuer,
 			UserCode: "BBBB-CCCC",

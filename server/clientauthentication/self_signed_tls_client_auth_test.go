@@ -128,7 +128,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 
 	t.Run("registered certificate authenticates", func(t *testing.T) {
 		req := &clientv1.AuthenticateRequest{
-			ClientId:      strPtr("client"),
+			ClientId:      new("client"),
 			TlsClientCert: &fx.certPEM,
 		}
 		client := &clientv1.Client{
@@ -147,7 +147,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 	t.Run("unregistered certificate rejected", func(t *testing.T) {
 		attackerPEM := newForeignSelfSignedCert(t)
 		req := &clientv1.AuthenticateRequest{
-			ClientId:      strPtr("client"),
+			ClientId:      new("client"),
 			TlsClientCert: &attackerPEM,
 		}
 		client := &clientv1.Client{
@@ -165,7 +165,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 
 	t.Run("no registered jwks fails closed", func(t *testing.T) {
 		req := &clientv1.AuthenticateRequest{
-			ClientId:      strPtr("client"),
+			ClientId:      new("client"),
 			TlsClientCert: &fx.certPEM,
 		}
 		client := &clientv1.Client{
@@ -181,7 +181,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 
 	t.Run("malformed jwks fails closed", func(t *testing.T) {
 		req := &clientv1.AuthenticateRequest{
-			ClientId:      strPtr("client"),
+			ClientId:      new("client"),
 			TlsClientCert: &fx.certPEM,
 		}
 		client := &clientv1.Client{
@@ -201,7 +201,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 		// authenticate via the self-signed method even with a matching
 		// certificate.
 		req := &clientv1.AuthenticateRequest{
-			ClientId:      strPtr("client"),
+			ClientId:      new("client"),
 			TlsClientCert: &fx.certPEM,
 		}
 		client := &clientv1.Client{
@@ -229,7 +229,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 
 	t.Run("missing certificate rejected", func(t *testing.T) {
 		req := &clientv1.AuthenticateRequest{
-			ClientId: strPtr("client"),
+			ClientId: new("client"),
 		}
 
 		res, err := runSelfSignedTLSClientAuth(t, req, nil, false)
@@ -253,7 +253,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 		expiredPEM := pemEncodeCert(t, der)
 
 		req := &clientv1.AuthenticateRequest{
-			ClientId:      strPtr("client"),
+			ClientId:      new("client"),
 			TlsClientCert: &expiredPEM,
 		}
 
@@ -266,7 +266,7 @@ func Test_selfSignedTLSClientAuthentication_Authenticate(t *testing.T) {
 	t.Run("garbage pem rejected", func(t *testing.T) {
 		garbage := fmt.Sprintf("-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n", "garbage!")
 		req := &clientv1.AuthenticateRequest{
-			ClientId:      strPtr("client"),
+			ClientId:      new("client"),
 			TlsClientCert: &garbage,
 		}
 

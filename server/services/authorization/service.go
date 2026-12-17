@@ -339,6 +339,14 @@ func (s *service) validate(ctx context.Context, req *flowv1.AuthorizationRequest
 		return rfcerrors.InvalidRequest().State(req.State).Build(), fmt.Errorf("redirect_uri must not include a fragment component")
 	}
 
+	// FAPI 2.0 section 5.3.2.2(8) / RFC 8252 section 7.3: the redirect URI
+	// MUST use the https scheme, except for the IP loopback literal (native
+	// applications on 127.0.0.1 / ::1). Plain http to any other host is
+	// rejected.
+	if uri.Scheme == "http" && !services.IsIPLoopbackHost(uri) {
+		return rfcerrors.InvalidRequest().State(req.State).Build(), fmt.Errorf("redirect_uri must use https (http is permitted only for the IP loopback literal)")
+	}
+
 	// Validate response type: this authorization server profile only supports
 	// the authorization code flow; the implicit flow (response_type=token) is
 	// deliberately not offered.
@@ -364,16 +372,9 @@ func (s *service) validate(ctx context.Context, req *flowv1.AuthorizationRequest
 		}
 	}
 
-	// JARM enforcement (project security posture): with the code response
-	// type the authorization response MUST be a signed JWT response mode —
-	// query.jwt, fragment.jwt or form_post.jwt. The plain query, fragment
-	// and form_post modes expose the code and state in the front channel
-	// and are deliberately not offered for the authorization code flow.
-	switch req.GetResponseMode() {
-	case oidc.ResponseModeQueryJWT, oidc.ResponseModeFragmentJWT, oidc.ResponseModeFormPOSTJWT:
-	default:
-		return rfcerrors.InvalidRequest().State(req.State).Build(), fmt.Errorf("authorization code flow requires a JWT response mode (query.jwt, fragment.jwt or form_post.jwt)")
-	}
+	// FAPI 2.0 default posture: JARM is optional — the plain query
+	// response mode (and fragment / form_post) is accepted for the code
+	// flow; a client requesting a JWT response mode still gets one.
 
 	// Validate authorization details when the request carries them
 	// (RFC 9396 section 5): a nil validator fails closed — any non-empty

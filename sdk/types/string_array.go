@@ -29,12 +29,7 @@ type StringArray []string
 // protocol identifiers like scope values; algorithm names require exact
 // matching).
 func Contains(list []string, value string) bool {
-	for _, v := range list {
-		if v == value {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, value)
 }
 
 // Contains checks if item is in collection. The comparison is exact:
@@ -43,13 +38,7 @@ func Contains(list []string, value string) bool {
 // case-sensitive strings; a case-insensitive match would let a registered
 // "Admin" satisfy a requested "admin" (or vice versa).
 func (s StringArray) Contains(item string) bool {
-	for _, v := range s {
-		if item == v {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(s, item)
 }
 
 // AddIfNotContains add item if not already in collection

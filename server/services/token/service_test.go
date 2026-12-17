@@ -509,7 +509,7 @@ func Test_service_Token(t *testing.T) {
 				clients.EXPECT().Get(gomock.Any(), "s6BhdRkqt3").Return(&clientv1.Client{
 					GrantTypes: []string{oidc.GrantTypeRefreshToken},
 				}, nil)
-				tokens.EXPECT().ConsumeIfActive(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
+				tokens.EXPECT().GetByValue(gomock.Any(), "http://127.0.0.1:8080", "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi").Return(&tokenv1.Token{
 					Value:     "LHT.djeMMoErRAsLuXLlDYZDGdodfVLOduDi",
 					TokenId:   "0123456789",
 					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
@@ -524,9 +524,7 @@ func Test_service_Token(t *testing.T) {
 					},
 				}, nil)
 				at.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("xtU.GvmXVrPVNqSnHjpZbEarIqOPAlfXfQpM", nil)
-				atSave := tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
-				rt.EXPECT().Generate(gomock.Any(), gomock.Any()).Return("JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr", nil)
-				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil).After(atSave)
+				tokens.EXPECT().Create(gomock.Any(), "http://127.0.0.1:8080", gomock.Any()).Return(nil)
 			},
 			wantErr: false,
 			want: &flowv1.TokenResponse{
@@ -542,20 +540,6 @@ func Test_service_Token(t *testing.T) {
 						IssuedAt:  1,
 						NotBefore: 2,
 						ExpiresAt: 3601,
-					},
-				},
-				RefreshToken: &tokenv1.Token{
-					Value:     "JHP.HscxBIrTOYZWgupVlrABwkdbhtqVFrmr",
-					TokenId:   "0123456789",
-					TokenType: tokenv1.TokenType_TOKEN_TYPE_REFRESH_TOKEN,
-					Status:    tokenv1.TokenStatus_TOKEN_STATUS_ACTIVE,
-					Metadata: &tokenv1.TokenMeta{
-						Issuer:    "http://127.0.0.1:8080",
-						Audience:  "mDuGcLjmamjNpLmYZMLIshFcXUDCNDcH",
-						Scope:     "openid profile email offline_access",
-						IssuedAt:  1,
-						NotBefore: 2,
-						ExpiresAt: 604801,
 					},
 				},
 			},

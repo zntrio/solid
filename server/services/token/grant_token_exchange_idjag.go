@@ -100,7 +100,7 @@ func (h *tokenExchangeGrantHandler) tokenExchangeIDJAG(ctx context.Context, clie
 	grantedScope := subject.Scope
 	if req.Scope != nil && *req.Scope != "" {
 		granted := types.StringArray(strings.Fields(subject.Scope))
-		for _, sc := range strings.Fields(*req.Scope) {
+		for sc := range strings.FieldsSeq(*req.Scope) {
 			if !granted.Contains(sc) {
 				res.Error = rfcerrors.InvalidScope().Build()
 				return fmt.Errorf("requested scope '%s' exceeds the subject token authorization", *req.Scope)

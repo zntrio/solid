@@ -26,6 +26,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"math"
+	"slices"
 	"testing"
 
 	cbor "github.com/fxamacker/cbor/v2"
@@ -529,8 +530,8 @@ func TestSDCWT_IssuePresentVerifyRoundTrip(t *testing.T) {
 	// Shuffled disclosure order still validates (order independence):
 	// rebuild the presentation with reversed selected disclosures.
 	var reversed [][]byte
-	for i := len(selected) - 1; i >= 0; i-- {
-		reversed = append(reversed, selected[i])
+	for _, s := range slices.Backward(selected) {
+		reversed = append(reversed, s)
 	}
 	presentation3, err := hold.Present(context.Background(), issued, reversed)
 	if err != nil {

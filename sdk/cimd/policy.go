@@ -65,6 +65,8 @@ package cimd
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -269,9 +271,7 @@ func (p Policy) Apply(doc map[string]json.RawMessage) (map[string]json.RawMessag
 		return nil, err
 	}
 	out := make(map[string]json.RawMessage, len(doc)+len(p))
-	for k, v := range doc {
-		out[k] = v
-	}
+	maps.Copy(out, doc)
 
 	for key, entry := range p {
 		if entry.empty() {
@@ -487,10 +487,8 @@ func opOneOf(current, oneOf json.RawMessage) error {
 		return fmt.Errorf("metadata value must be a string for one_of, got %s", jsonType(current))
 	}
 
-	for _, a := range allowed {
-		if a == scalar {
-			return nil
-		}
+	if slices.Contains(allowed, scalar) {
+		return nil
 	}
 	return fmt.Errorf("value %q is not among the allowed values", scalar)
 }
@@ -560,7 +558,7 @@ func applySubsetToSpaceList(current json.RawMessage, subVals []string) (json.Raw
 	}
 	out := make([]string, 0, len(s))
 	seen := make(map[string]struct{})
-	for _, tok := range strings.Fields(s) {
+	for tok := range strings.FieldsSeq(s) {
 		if _, ok := allowed[tok]; ok {
 			if _, d := seen[tok]; !d {
 				seen[tok] = struct{}{}
@@ -588,7 +586,7 @@ func opSupersetOf(key string, current, superset json.RawMessage) error {
 			return uerr
 		}
 		present := make(map[string]struct{})
-		for _, tok := range strings.Fields(s) {
+		for tok := range strings.FieldsSeq(s) {
 			present[tok] = struct{}{}
 		}
 		for _, want := range supVals {
@@ -795,12 +793,7 @@ func (e PolicyEntry) validateContainment(key string) error {
 
 // containsString reports whether the list contains the value.
 func containsString(list []string, v string) bool {
-	for _, s := range list {
-		if s == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, v)
 }
 
 // allContained reports whether every element of subset appears in

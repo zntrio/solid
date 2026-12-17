@@ -19,6 +19,7 @@ package integration
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -346,13 +347,7 @@ func rsStepUpGate(meta *tokenv1.TokenMeta, acrValues []string, maxAuthAge uint64
 	acrOK := true
 	if len(acrValues) > 0 {
 		acr := meta.GetAcr()
-		matched := false
-		for _, v := range acrValues {
-			if acr == v {
-				matched = true
-				break
-			}
-		}
+		matched := slices.Contains(acrValues, acr)
 		if !matched {
 			acrOK = false
 		}
@@ -379,7 +374,7 @@ func rsStepUpGate(meta *tokenv1.TokenMeta, acrValues []string, maxAuthAge uint64
 // out of the challenge to build the follow-up authorization request).
 func parseChallengeParams(challenge string) (acrValues string, maxAge uint64) {
 	maxAge = 0
-	for _, part := range strings.Split(challenge, ",") {
+	for part := range strings.SplitSeq(challenge, ",") {
 		part = strings.TrimSpace(part)
 		if v, found := strings.CutPrefix(part, "max_age="); found {
 			if n, err := strconv.ParseUint(v, 10, 64); err == nil {

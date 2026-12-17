@@ -182,7 +182,7 @@ func (h clientCredentialsGrantHandler) handle(ctx context.Context, client *clien
 	// registration (no registered scope) is unrestricted.
 	if req.Scope != nil && *req.Scope != "" && client.Scope != nil && *client.Scope != "" {
 		registered := types.StringArray(strings.Fields(*client.Scope))
-		for _, sc := range strings.Fields(*req.Scope) {
+		for sc := range strings.FieldsSeq(*req.Scope) {
 			if !registered.Contains(sc) {
 				res.Error = rfcerrors.InvalidScope().Build()
 				return res, fmt.Errorf("requested scope '%s' exceeds client registered scope", sc)

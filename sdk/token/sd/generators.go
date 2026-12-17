@@ -26,6 +26,7 @@ package sd
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	tokenv1 "zntr.io/solid/api/oidc/token/v1"
 	"zntr.io/solid/sdk/sdtoken"
@@ -198,9 +199,7 @@ func (g *idTokenSDGenerator) Generate(ctx context.Context, t *tokenv1.Token) (st
 		"iat": t.Metadata.IssuedAt,
 		"jti": t.TokenId,
 	}
-	for name, value := range g.idClaims {
-		claims[name] = value
-	}
+	maps.Copy(claims, g.idClaims)
 	// Session truth from the token spec overrides any assembly-supplied
 	// entry of the same name; all three are protected claims in the
 	// ID-token profile, so they can never land in a disclosure.
